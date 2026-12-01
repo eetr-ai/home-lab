@@ -30,7 +30,7 @@
 		"@xterm/xterm": "6.0.0",
 		"codemirror": "^6.0.2",
 		"geist": "^1.9.2",
-		"ioredis": "6.0.0",
+		"ioredis": "6.1.0",
 		"lucide-react": "1.37.0",
 		"next": "16.4.6",
 		"next-auth": "5.0.0-beta.32",
