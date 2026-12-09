@@ -209,6 +209,8 @@ invariants and recovery boundary.
 export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
 
 helm repo add projectcalico https://docs.tigera.io/calico/charts --force-update
+helm template calico-crds projectcalico/crd.projectcalico.org.v1 \
+  --version v3.33.1 | kubectl apply --server-side -f -
 helm upgrade --install calico projectcalico/tigera-operator \
   --version v3.33.1 \
   --namespace tigera-operator \

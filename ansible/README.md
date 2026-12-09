@@ -122,13 +122,17 @@ The playbook fetches the administrator kubeconfig to the ignored
 
 Calico is pinned to v3.33.1 through the Tigera operator chart. kube-proxy stays
 enabled and keeps Services. Pods use a VXLAN overlay with BGP off, inside an IP
-pool explicitly set to `10.244.0.0/16` to match the kubeadm pod CIDR. The
-operator's aggregated API server, Goldmane, and Whisker are turned off; standard
-NetworkPolicy is the only policy API used. From the repository root:
+pool explicitly set to `10.244.0.0/16` to match the kubeadm pod CIDR. Goldmane
+and Whisker are turned off. The aggregated API server stays on because the
+operator's tiers controller needs it. Since Calico v3.32 the CRDs ship in their
+own chart, applied server-side before the operator because some exceed the
+client-side apply size limit. From the repository root:
 
 ```bash
 export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
 helm repo add projectcalico https://docs.tigera.io/calico/charts --force-update
+helm template calico-crds projectcalico/crd.projectcalico.org.v1 \
+  --version v3.33.1 | kubectl apply --server-side -f -
 helm upgrade --install calico projectcalico/tigera-operator \
   --version v3.33.1 \
   --namespace tigera-operator \

@@ -18,10 +18,11 @@ installation:
         natOutgoing: Enabled
         nodeSelector: all()
 
-# The projectcalico.org aggregated API, the flow aggregator, and its UI are
-# not used; standard NetworkPolicy is the only policy API in this cluster.
+# The aggregated projectcalico.org API server stays on: the operator's tiers
+# controller needs it, and without it TigeraStatus never reports Available.
+# The flow aggregator and its UI are not used.
 apiServer:
-  enabled: false
+  enabled: true
 goldmane:
   enabled: false
 whisker:
