@@ -32,3 +32,9 @@ apiServer:
       mountPath: "{{ encryption_config_directory }}"
       readOnly: true
       pathType: Directory
+---
+# Explicit, because kube-proxy now warns when the mode is left empty and its
+# planned future default is nftables. Moving to nftables is a separate change.
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+mode: iptables
