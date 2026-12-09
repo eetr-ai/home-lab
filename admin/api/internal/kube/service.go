@@ -23,6 +23,7 @@ type repository interface {
 	ListNodes(ctx context.Context) ([]Node, error)
 	ReadStorage(ctx context.Context) (Storage, error)
 	ReadSummary(ctx context.Context) (Summary, error)
+	ReadVersions(ctx context.Context) (Versions, error)
 	ReadWorkload(ctx context.Context, kind, namespace, name string) (WorkloadDetail, error)
 	PodLogs(ctx context.Context, namespace, pod string, options LogOptions) (io.ReadCloser, error)
 	RestartWorkload(ctx context.Context, kind, namespace, name string, at time.Time) error
@@ -266,6 +267,12 @@ func (s *Service) ReadStorage(ctx context.Context) (Storage, error) {
 // renders in pieces and fails in pieces.
 func (s *Service) ReadSummary(ctx context.Context) (Summary, error) {
 	return s.repo.ReadSummary(ctx)
+}
+
+// ReadVersions returns what the cluster runs: its own version, each node's, and
+// each component's.
+func (s *Service) ReadVersions(ctx context.Context) (Versions, error) {
+	return s.repo.ReadVersions(ctx)
 }
 
 // ReadWorkload returns one workload with its pods, services, claims, and events.

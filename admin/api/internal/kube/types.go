@@ -418,3 +418,38 @@ type SecretEdit struct {
 	// Remove takes keys out of the Secret.
 	Remove []string `json:"remove,omitempty"`
 }
+
+// Versions is what the cluster runs, read off the cluster rather than taken from
+// the repository's pins.
+type Versions struct {
+	// Kubernetes is the API server's version, which is the cluster's version as
+	// far as anything talking to it is concerned.
+	Kubernetes string             `json:"kubernetes"`
+	Nodes      []NodeVersions     `json:"nodes"`
+	Components []ComponentVersion `json:"components"`
+}
+
+// NodeVersions is what one node reports about the software it runs.
+type NodeVersions struct {
+	Name             string `json:"name"`
+	Kubelet          string `json:"kubelet"`
+	ContainerRuntime string `json:"containerRuntime"`
+	Kernel           string `json:"kernel"`
+	OS               string `json:"os"`
+}
+
+// ComponentVersion is one image a workload runs, and the version it is at.
+type ComponentVersion struct {
+	Namespace string `json:"namespace"`
+	// Kind is the controller, or "StaticPod" for a kubeadm control-plane
+	// component, which no controller owns.
+	Kind     string `json:"kind"`
+	Workload string `json:"workload"`
+	// Name is the image without its registry, so it reads as the component.
+	Name string `json:"name"`
+	// Version is the image tag; a short digest for an image pinned only by
+	// digest; "latest" for one with neither.
+	Version string `json:"version"`
+	// Image is the full reference, for when the short form is not enough.
+	Image string `json:"image"`
+}

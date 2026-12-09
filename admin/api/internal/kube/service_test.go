@@ -148,6 +148,11 @@ func (f *fakeRepo) ReadSummary(context.Context) (Summary, error) {
 	return Summary{}, nil
 }
 
+func (f *fakeRepo) ReadVersions(context.Context) (Versions, error) {
+	f.asked = append(f.asked, "versions")
+	return Versions{}, nil
+}
+
 func (f *fakeRepo) ReadWorkload(_ context.Context, kind, namespace, name string) (WorkloadDetail, error) {
 	f.asked = append(f.asked, "workload:"+kind+"/"+namespace+"/"+name)
 	return WorkloadDetail{}, nil
