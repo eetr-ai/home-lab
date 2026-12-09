@@ -1,5 +1,5 @@
 import { Database, LayoutDashboard, Leaf } from "lucide-react";
-import { readSummary } from "@/app/actions/kube";
+import { readSummary, readVersions } from "@/app/actions/kube";
 import { listDatabases as listMongoDatabases } from "@/app/actions/mongo";
 import { listDatabases as listPostgresDatabases } from "@/app/actions/postgres";
 import { Banner } from "@/components/ui/banner";
@@ -7,6 +7,7 @@ import { SectionCard } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { ClusterSection } from "./_components/cluster-section";
 import { DatabaseStat } from "./_components/database-stat";
+import { VersionsSection } from "./_components/versions-section";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,11 @@ export const dynamic = "force-dynamic";
  * dashboard earns its place precisely when something is broken.
  */
 export default async function OverviewPage() {
-	const [cluster, mongo, postgres] = await Promise.all([
+	const [cluster, mongo, postgres, versions] = await Promise.all([
 		readSummary(),
 		listMongoDatabases(),
 		listPostgresDatabases(),
+		readVersions(),
 	]);
 
 	return (
@@ -50,6 +52,12 @@ export default async function OverviewPage() {
 					<DatabaseStat label="MongoDB on disk" icon={Leaf} result={mongo} />
 				</div>
 			</SectionCard>
+
+			{versions.ok ? (
+				<VersionsSection versions={versions.data} />
+			) : (
+				<Banner variant="error" message={versions.error} />
+			)}
 		</main>
 	);
 }
