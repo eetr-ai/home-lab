@@ -469,6 +469,7 @@ flows:
           - name: admin_api
             description: >
               Call the admin panel's API. The cluster: /api/kubernetes/summary,
+              /api/kubernetes/versions (what every node and component runs),
               /api/kubernetes/nodes, /api/kubernetes/namespaces,
               /api/kubernetes/namespaces/{namespace}/pods, and the workloads,
               events and storage routes beside them. The databases:
