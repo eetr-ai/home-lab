@@ -3,7 +3,7 @@ set -euo pipefail
 
 : "${KUBECONFIG:?Set KUBECONFIG to the ignored Ansible artifact path}"
 
-for command_name in cilium grep kubectl mktemp openssl; do
+for command_name in grep kubectl mktemp openssl; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     printf 'Required command not found: %s\n' "$command_name" >&2
     exit 1
@@ -27,8 +27,8 @@ if ! kubectl get nodes \
 fi
 
 kubectl wait --for=condition=Ready nodes --all --timeout=5m
-cilium status --wait
-cilium connectivity test
+kubectl wait --for=condition=Available tigerastatus --all --timeout=5m
+"$(dirname "$0")/check-pod-network.sh"
 
 control_plane=$(kubectl get nodes -l node-role.kubernetes.io/control-plane \
   -o jsonpath='{.items[0].metadata.name}')
@@ -70,4 +70,4 @@ if grep -aFq "$secret_marker" "$etcd_record"; then
   exit 1
 fi
 
-printf 'Cluster, Cilium, connectivity, and secretbox validation passed.\n'
+printf 'Cluster, Calico, pod network, and secretbox validation passed.\n'

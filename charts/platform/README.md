@@ -10,8 +10,8 @@ for applications:
 - Redis `8.10.3` as a coordination point.
 - An optional whoami `v1.12.0` end-to-end test.
 
-Cilium is not a dependency. It is a cluster bootstrap prerequisite and remains
-installed separately from its pinned upstream OCI chart.
+Calico is not a dependency. It is a cluster bootstrap prerequisite and remains
+installed separately from its pinned upstream chart.
 
 ## Routing model
 
@@ -39,7 +39,7 @@ kubectl label namespace YOUR_NAMESPACE \
 
 ## Prerequisites
 
-1. Bootstrap Kubernetes and install Cilium using the
+1. Bootstrap Kubernetes and install Calico using the
    [Ansible guide](../../ansible/README.md).
 2. Configure the NFS export using the
    [generic NFS guide](../../docs/nfs-server.md); keep the real topology in
