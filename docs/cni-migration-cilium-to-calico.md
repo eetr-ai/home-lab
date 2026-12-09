@@ -117,11 +117,12 @@ Then check the applications through their routes, and that the Redis
 NetworkPolicy still behaves: an app in a namespace without the access label is
 refused, and granting access from the admin panel lets it connect.
 
-Remove the etcd snapshot once you are satisfied:
+Remove the etcd snapshot once you are satisfied. The etcd image has no `rm`, so
+delete it on the node itself:
 
 ```bash
-kubectl -n kube-system exec "etcd-$control_plane" -- \
-  rm /var/lib/etcd/pre-calico-snapshot.db
+kubectl debug "node/$control_plane" --profile=sysadmin --image=busybox:1.37.0 -- \
+  chroot /host rm /var/lib/etcd/pre-calico-snapshot.db
 ```
 
 ## Rollback
