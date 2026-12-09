@@ -12,18 +12,18 @@ sudo apt update
 sudo apt install -y ca-certificates curl
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL \
-  https://pkgs.k8s.io/core:/stable:/v1.36/deb/Release.key \
+  https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
   | sudo tee /etc/apt/keyrings/kubernetes-apt-keyring.asc >/dev/null
 
 printf '%s\n' \
   'Types: deb' \
-  'URIs: https://pkgs.k8s.io/core:/stable:/v1.36/deb/' \
+  'URIs: https://pkgs.k8s.io/core:/stable:/v1.37/deb/' \
   'Suites: /' \
   'Signed-By: /etc/apt/keyrings/kubernetes-apt-keyring.asc' \
   | sudo tee /etc/apt/sources.list.d/kubernetes.sources >/dev/null
 
 sudo apt update
-sudo apt install -y kubectl=1.36.6-1.1
+sudo apt install -y kubectl=1.37.4-1.1
 sudo apt-mark hold kubectl
 install -d -m 0700 "$HOME/.kube"
 ```

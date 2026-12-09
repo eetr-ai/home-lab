@@ -72,6 +72,6 @@ jobs:
             -skip CustomResourceDefinition
             -schema-location default
             -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/7b1e26ef9deea49293714d204c1a2270aab1178f/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
-            -kubernetes-version 1.36.0
+            -kubernetes-version 1.37.0
             /github/workspace/rendered-platform.yaml
             /github/workspace/rendered-admin.yaml

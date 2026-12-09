@@ -192,7 +192,7 @@ ansible-playbook playbooks/bootstrap.yml \
 cd ..
 ```
 
-The playbook installs pinned Kubernetes v1.36.6 packages and containerd,
+The playbook installs pinned Kubernetes v1.37.4 packages and containerd,
 initializes the control plane only when required, joins unconfigured workers,
 and fetches the administrator kubeconfig to the ignored
 `ansible/artifacts/admin.conf`. It also installs `kubectl` on every Kubernetes
@@ -231,7 +231,7 @@ virtualization host as well, follow the optional
 A cluster built while this step installed Cilium moves over with the
 [Cilium to Calico migration runbook](docs/cni-migration-cilium-to-calico.md).
 
-The validation requires three Ready v1.36.6 nodes, waits for Calico, proves
+The validation requires three Ready v1.37.4 nodes, waits for Calico, proves
 pod-to-pod, Service, outgoing, and NetworkPolicy traffic with
 `scripts/check-pod-network.sh`, and proves a test Secret is stored in etcd through the
 `secretbox` encryption envelope without plaintext.

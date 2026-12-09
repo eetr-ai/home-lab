@@ -13,7 +13,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output_file="${1:-${repo_root}/rendered-platform.yaml}"
-kube_version="${KUBE_VERSION:-1.36.0}"
+kube_version="${KUBE_VERSION:-1.37.0}"
 
 helm template home-lab-platform "${repo_root}/charts/platform" \
   --namespace platform-system \
