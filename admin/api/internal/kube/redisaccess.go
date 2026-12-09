@@ -27,7 +27,7 @@ func (s *Service) GrantRedisAccess(ctx context.Context, name string) (Namespace,
 // RevokeRedisAccess takes the label off again.
 //
 // Connections already open are not cut: a NetworkPolicy is enforced on new
-// connections, and Cilium leaves an established one alone. The app loses Redis
+// connections, and Calico leaves an established one alone. The app loses Redis
 // the next time it reconnects, which is worth knowing before revoking it from
 // something running.
 func (s *Service) RevokeRedisAccess(ctx context.Context, name string) (Namespace, error) {
