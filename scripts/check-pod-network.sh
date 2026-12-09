@@ -87,6 +87,19 @@ connect() {
   kubectl exec --namespace "$namespace" "$1" -- /agnhost connect "$2" --timeout=5s
 }
 
+# kube-proxy programs a new Service on each node asynchronously, and answers
+# REFUSED until it has, so the first attempts on a busy node can lose that race.
+connect_service() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if connect "$1" "$2" 2>/dev/null; then
+      return 0
+    fi
+    sleep "$attempt"
+  done
+  connect "$1" "$2"
+}
+
 failures=0
 for source in "${pods[@]}"; do
   read -r source_pod _ source_node <<<"$source"
@@ -97,7 +110,7 @@ for source in "${pods[@]}"; do
       failures=$((failures + 1))
     fi
   done
-  if ! connect "$source_pod" "netexec.$namespace.svc.cluster.local:$port"; then
+  if ! connect_service "$source_pod" "netexec.$namespace.svc.cluster.local:$port"; then
     printf 'FAIL pod on %s -> Service by DNS name\n' "$source_node" >&2
     failures=$((failures + 1))
   fi
