@@ -1,0 +1,164 @@
+---
+# Upgrades one node to the pinned Kubernetes version, in the order kubeadm
+# requires: kubeadm first, then the control-plane or node upgrade, then drain,
+# kubelet and kubectl, restart, uncordon. A node already at the pin is skipped,
+# so a rerun after a partial failure only touches what is left.
+
+- name: Read the installed kubelet version
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - --show
+      - "--showformat=${Version}"
+      - kubelet
+  register: node_upgrade_kubelet_version
+  changed_when: false
+
+- name: Upgrade this node
+  when: node_upgrade_kubelet_version.stdout != kubernetes_package_version
+  block:
+    - name: Install the Kubernetes repository signing key for the target minor
+      ansible.builtin.get_url:
+        url: >-
+          https://pkgs.k8s.io/core:/stable:/{{ kubernetes_package_repository_minor }}/deb/Release.key
+        dest: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+        owner: root
+        group: root
+        mode: "0644"
+        force: true
+
+    - name: Point the Kubernetes package repository at the target minor
+      ansible.builtin.deb822_repository:
+        name: kubernetes
+        types:
+          - deb
+        uris:
+          - >-
+            https://pkgs.k8s.io/core:/stable:/{{ kubernetes_package_repository_minor }}/deb/
+        suites:
+          - /
+        signed_by: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+        state: present
+
+    - name: Install the pinned kubeadm
+      ansible.builtin.apt:
+        name: "kubeadm={{ kubernetes_package_version }}"
+        state: present
+        allow_change_held_packages: true
+        update_cache: true
+
+    - name: Snapshot etcd before changing the control plane
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - --namespace=kube-system
+          - exec
+          - "etcd-{{ inventory_hostname }}"
+          - --
+          - etcdctl
+          - --endpoints=https://127.0.0.1:2379
+          - --cacert=/etc/kubernetes/pki/etcd/ca.crt
+          - --cert=/etc/kubernetes/pki/etcd/server.crt
+          - --key=/etc/kubernetes/pki/etcd/server.key
+          - snapshot
+          - save
+          - "/var/lib/etcd/pre-upgrade-{{ kubernetes_version }}.db"
+      changed_when: true
+      when: inventory_hostname in groups['control_plane']
+
+    - name: Check the control-plane upgrade plan
+      ansible.builtin.command:
+        argv:
+          - kubeadm
+          - upgrade
+          - plan
+          - "{{ kubernetes_version }}"
+      changed_when: false
+      when: inventory_hostname in groups['control_plane']
+
+    - name: Upgrade the control plane
+      ansible.builtin.command:
+        argv:
+          - kubeadm
+          - upgrade
+          - apply
+          - --yes
+          - "{{ kubernetes_version }}"
+      changed_when: true
+      when: inventory_hostname in groups['control_plane']
+
+    - name: Upgrade the node configuration
+      ansible.builtin.command:
+        argv:
+          - kubeadm
+          - upgrade
+          - node
+      changed_when: true
+      when: inventory_hostname not in groups['control_plane']
+
+    - name: Drain the node
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - drain
+          - "{{ inventory_hostname }}"
+          - --ignore-daemonsets
+          - --delete-emptydir-data
+          - --timeout=10m
+      delegate_to: "{{ groups['control_plane'][0] }}"
+      changed_when: true
+
+    - name: Install the pinned kubelet and kubectl
+      ansible.builtin.apt:
+        name:
+          - "kubelet={{ kubernetes_package_version }}"
+          - "kubectl={{ kubernetes_package_version }}"
+        state: present
+        allow_change_held_packages: true
+
+    - name: Hold Kubernetes packages at the pinned version
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop:
+        - kubeadm
+        - kubectl
+        - kubelet
+
+    - name: Restart the kubelet on the new version
+      ansible.builtin.systemd_service:
+        name: kubelet
+        state: restarted
+        daemon_reload: true
+
+    - name: Wait for the node to report the new version and Ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - node
+          - "{{ inventory_hostname }}"
+          - -o
+          - >-
+            jsonpath={.status.nodeInfo.kubeletVersion}
+            {.status.conditions[?(@.type=="Ready")].status}
+      delegate_to: "{{ groups['control_plane'][0] }}"
+      register: node_upgrade_status
+      until: node_upgrade_status.stdout == kubernetes_version ~ ' True'
+      retries: 30
+      delay: 10
+      changed_when: false
+
+  always:
+    - name: Uncordon the node
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - uncordon
+          - "{{ inventory_hostname }}"
+      delegate_to: "{{ groups['control_plane'][0] }}"
+      changed_when: true
