@@ -1,4 +1,18 @@
-import type { ComponentVersion, NodeVersions } from "@/lib/api/types";
+import type { ClusterVersions, ComponentVersion, NodeVersions } from "@/lib/api/types";
+
+/** One line of the versions card: a component and the version it runs. */
+export interface VersionEntry {
+	name: string;
+	version: string;
+	/** Where the cluster disagrees with itself, e.g. "7.0.0-44-generic on cp-1". */
+	note?: string;
+}
+
+/** A titled run of entries: the cluster itself, or one namespace. */
+export interface VersionGroup {
+	title: string;
+	entries: VersionEntry[];
+}
 
 /** One value a node-level field takes, and the nodes reporting it. */
 export interface NodeSpread {
@@ -9,9 +23,8 @@ export interface NodeSpread {
 /**
  * The distinct values one field takes across the nodes, most common first.
  *
- * A cluster that is not mid-upgrade answers with one entry, and that is what the
- * dashboard wants to show at a glance; more than one is itself the news, so the
- * nodes behind each value come along to say where the odd one out is.
+ * A cluster that is not mid-upgrade answers with one entry; more than one is
+ * itself the news, so the nodes behind each value come along.
  */
 export function spreadAcross(
 	nodes: NodeVersions[],
@@ -29,48 +42,65 @@ export function spreadAcross(
 		.sort((a, b) => b.nodes.length - a.nodes.length || a.value.localeCompare(b.value));
 }
 
-/**
- * The nodes whose kubelet is not at the API server's version.
- *
- * Kubernetes allows kubelets to trail the control plane, so this is not an
- * error — but outside an upgrade it means one was left behind.
- */
-export function kubeletsBehind(server: string, nodes: NodeVersions[]): NodeVersions[] {
-	return nodes.filter((node) => node.kubelet !== server);
-}
-
-/**
- * "containerd://2.2.2" as "containerd 2.2.2".
- *
- * The kubelet reports the runtime as a URI-ish string; the scheme is the
- * runtime's name and the rest its version.
- */
+/** "containerd://2.2.2" as "containerd 2.2.2". */
 export function formatRuntime(runtime: string): string {
 	const [name, version] = runtime.split("://");
 	return version ? `${name} ${version}` : runtime;
 }
 
-/** The components of one namespace. */
-export interface ComponentGroup {
-	namespace: string;
-	components: ComponentVersion[];
+/** A node-level field as one entry: the common value, and any node that differs. */
+function nodeEntry(
+	name: string,
+	nodes: NodeVersions[],
+	field: (node: NodeVersions) => string,
+): VersionEntry {
+	const [common, ...others] = spreadAcross(nodes, field);
+	const note = others.map((other) => `${other.value} on ${other.nodes.join(", ")}`).join("; ");
+	return { name, version: common?.value ?? "unknown", ...(note ? { note } : {}) };
 }
 
 /**
- * Components grouped by namespace, in the order they arrive.
+ * The cluster's own software: Kubernetes first, then what every node runs.
  *
- * The API sorts by namespace and then workload, so grouping is a single pass
- * and keeps both orders; it does not sort again.
+ * The kubelet is compared against the API server rather than listed beside it,
+ * because outside an upgrade they match and a second identical line is noise.
  */
-export function groupByNamespace(components: ComponentVersion[]): ComponentGroup[] {
-	const groups: ComponentGroup[] = [];
+export function clusterGroup(versions: ClusterVersions): VersionGroup {
+	const { kubernetes, nodes } = versions;
+	const behind = nodes.filter((node) => node.kubelet !== kubernetes);
+	const kubeletNote = behind.map((node) => `kubelet ${node.kubelet} on ${node.name}`).join("; ");
+	return {
+		title: "Cluster",
+		entries: [
+			{ name: "Kubernetes", version: kubernetes, ...(kubeletNote ? { note: kubeletNote } : {}) },
+			nodeEntry("Container runtime", nodes, (node) => formatRuntime(node.containerRuntime)),
+			nodeEntry("Kernel", nodes, (node) => node.kernel),
+			nodeEntry("Operating system", nodes, (node) => node.os),
+		],
+	};
+}
+
+/**
+ * Components by namespace, one entry per image and version.
+ *
+ * The API reports an image once per workload that runs it, which is right for
+ * the API and too much for a card: Calico's one image runs in four workloads.
+ * Here it is one line. Order is kept as the API sent it — namespace, then
+ * workload — so grouping is a single pass.
+ */
+export function componentGroups(components: ComponentVersion[]): VersionGroup[] {
+	const groups: VersionGroup[] = [];
+	const seen = new Set<string>();
 	for (const component of components) {
-		const last = groups.at(-1);
-		if (last && last.namespace === component.namespace) {
-			last.components.push(component);
-		} else {
-			groups.push({ namespace: component.namespace, components: [component] });
+		let group = groups.at(-1);
+		if (!group || group.title !== component.namespace) {
+			group = { title: component.namespace, entries: [] };
+			groups.push(group);
 		}
+		const key = `${component.namespace}\u0000${component.name}\u0000${component.version}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		group.entries.push({ name: component.name, version: component.version });
 	}
 	return groups;
 }

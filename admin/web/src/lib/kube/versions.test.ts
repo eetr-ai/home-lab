@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ComponentVersion, NodeVersions } from "@/lib/api/types";
-import { formatRuntime, groupByNamespace, kubeletsBehind, spreadAcross } from "./versions";
+import { clusterGroup, componentGroups, formatRuntime, spreadAcross } from "./versions";
 
 function node(name: string, overrides: Partial<NodeVersions> = {}): NodeVersions {
 	return {
@@ -13,24 +13,13 @@ function node(name: string, overrides: Partial<NodeVersions> = {}): NodeVersions
 	};
 }
 
-function component(namespace: string, workload: string): ComponentVersion {
-	return { namespace, kind: "Deployment", workload, name: workload, version: "1.0", image: `${workload}:1.0` };
+function component(namespace: string, workload: string, name = workload, version = "1.0"): ComponentVersion {
+	return { namespace, kind: "Deployment", workload, name, version, image: `${name}:${version}` };
 }
 
 describe("spreadAcross", () => {
-	it("reports a uniform cluster as one value carrying every node", () => {
-		const nodes = [node("cp-1"), node("worker-1"), node("worker-2")];
-		expect(spreadAcross(nodes, (n) => n.kernel)).toEqual([
-			{ value: "7.0.0-48-generic", nodes: ["cp-1", "worker-1", "worker-2"] },
-		]);
-	});
-
 	it("puts the most common value first and names the odd one out", () => {
-		const nodes = [
-			node("cp-1", { kernel: "7.0.0-44-generic" }),
-			node("worker-1"),
-			node("worker-2"),
-		];
+		const nodes = [node("cp-1", { kernel: "7.0.0-44-generic" }), node("worker-1"), node("worker-2")];
 		expect(spreadAcross(nodes, (n) => n.kernel)).toEqual([
 			{ value: "7.0.0-48-generic", nodes: ["worker-1", "worker-2"] },
 			{ value: "7.0.0-44-generic", nodes: ["cp-1"] },
@@ -42,21 +31,10 @@ describe("spreadAcross", () => {
 		expect(spreadAcross(nodes, (n) => n.os).map((s) => s.value)).toEqual(["Alpha", "Zeta"]);
 	});
 
-	it("reports a node that left the field empty as unknown rather than as a blank", () => {
+	it("reports a node that left the field empty as unknown", () => {
 		expect(spreadAcross([node("cp-1", { kernel: "" })], (n) => n.kernel)).toEqual([
 			{ value: "unknown", nodes: ["cp-1"] },
 		]);
-	});
-});
-
-describe("kubeletsBehind", () => {
-	it("is empty when every kubelet matches the API server", () => {
-		expect(kubeletsBehind("v1.37.4", [node("cp-1"), node("worker-1")])).toEqual([]);
-	});
-
-	it("names a kubelet left on the previous version mid-upgrade", () => {
-		const behind = kubeletsBehind("v1.37.4", [node("cp-1"), node("worker-1", { kubelet: "v1.36.6" })]);
-		expect(behind.map((n) => n.name)).toEqual(["worker-1"]);
 	});
 });
 
@@ -70,20 +48,79 @@ describe("formatRuntime", () => {
 	});
 });
 
-describe("groupByNamespace", () => {
-	it("groups consecutive components and keeps their order", () => {
-		const groups = groupByNamespace([
+describe("clusterGroup", () => {
+	it("reports a uniform cluster with no notes", () => {
+		const group = clusterGroup({ kubernetes: "v1.37.4", nodes: [node("cp-1"), node("worker-1")], components: [] });
+		expect(group.entries).toEqual([
+			{ name: "Kubernetes", version: "v1.37.4" },
+			{ name: "Container runtime", version: "containerd 2.2.2" },
+			{ name: "Kernel", version: "7.0.0-48-generic" },
+			{ name: "Operating system", version: "Ubuntu 26.04.1 LTS" },
+		]);
+	});
+
+	it("notes a node on a different kernel and a kubelet left behind", () => {
+		const group = clusterGroup({
+			kubernetes: "v1.37.4",
+			nodes: [
+				node("cp-1", { kernel: "7.0.0-44-generic" }),
+				node("worker-1", { kubelet: "v1.36.6" }),
+				node("worker-2"),
+			],
+			components: [],
+		});
+		expect(group.entries[0]).toEqual({
+			name: "Kubernetes",
+			version: "v1.37.4",
+			note: "kubelet v1.36.6 on worker-1",
+		});
+		expect(group.entries[2]).toEqual({
+			name: "Kernel",
+			version: "7.0.0-48-generic",
+			note: "7.0.0-44-generic on cp-1",
+		});
+	});
+});
+
+describe("componentGroups", () => {
+	it("groups by namespace in the order the API sent", () => {
+		const groups = componentGroups([
 			component("apps", "api"),
 			component("apps", "web"),
 			component("kube-system", "coredns"),
 		]);
-		expect(groups.map((g) => [g.namespace, g.components.map((c) => c.workload)])).toEqual([
+		expect(groups.map((g) => [g.title, g.entries.map((e) => e.name)])).toEqual([
 			["apps", ["api", "web"]],
 			["kube-system", ["coredns"]],
 		]);
 	});
 
+	it("lists an image that several workloads run once", () => {
+		const groups = componentGroups([
+			component("calico-system", "calico-apiserver", "calico/calico", "v3.33.1"),
+			component("calico-system", "calico-node", "calico/calico", "v3.33.1"),
+			component("calico-system", "calico-node", "calico/node", "v3.33.1"),
+		]);
+		expect(groups[0].entries).toEqual([
+			{ name: "calico/calico", version: "v3.33.1" },
+			{ name: "calico/node", version: "v3.33.1" },
+		]);
+	});
+
+	it("keeps two versions of one image apart, since that is a rollout in progress", () => {
+		const groups = componentGroups([
+			component("apps", "api", "app", "1.0"),
+			component("apps", "worker", "app", "1.1"),
+		]);
+		expect(groups[0].entries.map((e) => e.version)).toEqual(["1.0", "1.1"]);
+	});
+
+	it("does not merge the same image across namespaces", () => {
+		const groups = componentGroups([component("a", "x", "redis", "8"), component("b", "y", "redis", "8")]);
+		expect(groups.map((g) => g.entries.length)).toEqual([1, 1]);
+	});
+
 	it("returns no groups for no components", () => {
-		expect(groupByNamespace([])).toEqual([]);
+		expect(componentGroups([])).toEqual([]);
 	});
 });
