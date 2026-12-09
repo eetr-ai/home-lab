@@ -76,7 +76,14 @@ YAML
 node_count=$(kubectl get nodes -o name | wc -l | tr -d ' ')
 kubectl rollout status daemonset/netexec --namespace "$namespace" --timeout=5m >/dev/null
 
-mapfile -t pods < <(kubectl get pods --namespace "$namespace" -l app=netexec \
+# A while loop rather than mapfile: this runs from the operator's laptop, and
+# macOS still ships bash 3.2, which has no mapfile.
+pods=()
+while IFS= read -r line; do
+  if [[ -n $line ]]; then
+    pods+=("$line")
+  fi
+done < <(kubectl get pods --namespace "$namespace" -l app=netexec \
   -o jsonpath='{range .items[*]}{.metadata.name} {.status.podIP} {.spec.nodeName}{"\n"}{end}')
 if [[ ${#pods[@]} != "$node_count" ]]; then
   printf 'Expected one check pod per node (%s), found %s\n' "$node_count" "${#pods[@]}" >&2
@@ -98,6 +105,22 @@ connect_service() {
     sleep "$attempt"
   done
   connect "$1" "$2"
+}
+
+# probe_blocked asks whether a connection is refused or dropped, and tells that
+# apart from the probe not running at all. agnhost prints TIMEOUT or REFUSED when
+# it ran and could not connect; anything else (kubectl exec failing to reach the
+# kubelet, say) is a failure to check, not evidence that a policy is enforced.
+probe_blocked() {
+  local output
+  if output=$(connect "$1" "$2" 2>&1); then
+    return 1
+  fi
+  case $output in
+    *TIMEOUT* | *REFUSED*) return 0 ;;
+  esac
+  printf 'FAIL the policy probe could not run: %s\n' "$output" >&2
+  exit 1
 }
 
 failures=0
@@ -139,7 +162,7 @@ read -r first_pod _ _ <<<"${pods[0]}"
 read -r _ last_ip _ <<<"${pods[${#pods[@]} - 1]}"
 denied=false
 for _ in $(seq 1 10); do
-  if ! connect "$first_pod" "$last_ip:$port" 2>/dev/null; then
+  if probe_blocked "$first_pod" "$last_ip:$port"; then
     denied=true
     break
   fi
