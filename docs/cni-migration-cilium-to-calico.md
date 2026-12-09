@@ -55,17 +55,24 @@ a time, workers first:
 
 ```bash
 for node in $(kubectl get nodes -o name | sort -r | cut -d/ -f2); do
+  boot_id=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}')
   kubectl debug "node/$node" --profile=sysadmin --image=busybox:1.37.0 -- \
     chroot /host sh -c \
-    'rm -f /etc/cni/net.d/*cilium* /opt/cni/bin/cilium-cni && systemctl reboot'
-  sleep 20
-  until kubectl get node "$node" >/dev/null 2>&1 &&
-    kubectl get --raw "/api/v1/nodes/$node/proxy/healthz" >/dev/null 2>&1; do
+    'rm -f /etc/cni/net.d/*cilium* /opt/cni/bin/cilium-cni && sleep 3 && systemctl reboot'
+  until current=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null) &&
+    [[ -n $current && $current != "$boot_id" ]]; do
     sleep 10
   done
+  printf '%s rebooted\n' "$node"
 done
 kubectl get pods -n default -o name | grep node-debugger | xargs -r kubectl delete -n default
 ```
+
+Wait on the node's boot ID rather than the kubelet answering: the kubelet can
+still answer for a few seconds after the reboot is requested. The control plane
+reboots last, and the API is unavailable until it is back; the loop rides that
+out. On a libvirt host, `virsh list` and `virsh console NODE` show a node that
+does not come back.
 
 The nodes report `NotReady` until Calico is installed. That is expected.
 
@@ -75,6 +82,8 @@ Follow step 6 of the [README](../README.md#6-install-calico-and-validate-the-clu
 
 ```bash
 helm repo add projectcalico https://docs.tigera.io/calico/charts --force-update
+helm template calico-crds projectcalico/crd.projectcalico.org.v1 \
+  --version v3.33.1 | kubectl apply --server-side -f -
 helm upgrade --install calico projectcalico/tigera-operator \
   --version v3.33.1 \
   --namespace tigera-operator \
@@ -120,7 +129,9 @@ kubectl -n kube-system exec "etcd-$control_plane" -- \
 The reverse of the cutover, with the same outage:
 
 1. `kubectl delete installation default` and wait for the operator to remove
-   `calico-system`, then `helm uninstall calico --namespace tigera-operator`.
+   `calico-system`, then `helm uninstall calico --namespace tigera-operator`
+   and delete the CRDs it left (`kubectl get crd -o name | grep -E
+   'projectcalico\.org|tigera\.io' | xargs kubectl delete`).
 2. On each node, `rm -f /etc/cni/net.d/10-calico.conflist
    /etc/cni/net.d/calico-kubeconfig` and reboot, as in step 3.
 3. Reinstall Cilium 1.20.4 with the values saved in step 1:
