@@ -283,6 +283,7 @@ export type {
 
 export type { ClusterCronJob, ClusterJob, ClusterJobStatus, JobListing } from "./jobs-types";
 export type * from "./versions-types";
+export type * from "./tunnel-types";
 
 /** One minted credential. See admin/api/internal/secretgen. */
 export interface GeneratedValue {
