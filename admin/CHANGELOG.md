@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/eetr-ai/home-lab/compare/admin-v1.14.0...admin-v1.14.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **admin:** pull the agent's octo runtime from Artifact Registry in Cloud Build ([#170](https://github.com/eetr-ai/home-lab/issues/170)) ([7022158](https://github.com/eetr-ai/home-lab/commit/702215810b4800eb8d78252824a9eeaf54a1a1f8))
+
 ## [1.14.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.13.0...admin-v1.14.0) (2026-12-10)
 
 
