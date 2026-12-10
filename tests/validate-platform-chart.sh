@@ -291,7 +291,10 @@ budget=$(cloudflared_doc PodDisruptionBudget)
 [[ -n $deployment ]] || { printf 'cloudflared Deployment did not render\n' >&2; exit 1; }
 [[ -n $budget ]] || { printf 'cloudflared must have a PodDisruptionBudget\n' >&2; exit 1; }
 
-require_line "$deployment" 'requiredDuringSchedulingIgnoredDuringExecution:' \
+# Under podAntiAffinity specifically: podAffinity takes the same field names and
+# means the opposite, so the rule's parent has to be checked as well as the rule.
+anti_affinity_rule=$(awk 'previous == "podAntiAffinity:" { print } { previous = $0 }' <<<"$deployment")
+require_line "$anti_affinity_rule" 'requiredDuringSchedulingIgnoredDuringExecution:' \
   'cloudflared replicas must be kept apart by required pod anti-affinity'
 if grep -qxF 'preferredDuringSchedulingIgnoredDuringExecution:' <<<"$deployment"; then
   printf 'cloudflared anti-affinity must not be a preference\n' >&2
