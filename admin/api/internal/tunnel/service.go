@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
@@ -40,10 +41,20 @@ func (s *Service) ReadStatus(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 
-	connectors := make([]Connector, 0, len(pods))
-	for _, p := range pods {
-		connectors = append(connectors, s.readConnector(ctx, p))
+	// Concurrently, so the whole read takes as long as the slowest connector
+	// rather than the sum of them: with the panel's request budget at twenty
+	// seconds, a handful of silent connectors read one after another would time
+	// the card out and take the healthy rows with it.
+	connectors := make([]Connector, len(pods))
+	var wg sync.WaitGroup
+	for i, p := range pods {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			connectors[i] = s.readConnector(ctx, p)
+		}()
 	}
+	wg.Wait()
 	return Status{Namespace: namespace, Selector: selector, Connectors: connectors}, nil
 }
 
@@ -53,24 +64,42 @@ func (s *Service) ReadStatus(ctx context.Context) (Status, error) {
 // is registered; any other answer, including no answer, is not ready.
 func (s *Service) readConnector(ctx context.Context, p Pod) Connector {
 	connector := Connector{Pod: p.Name, Node: p.Node, Locations: []string{}}
-	if !p.Running {
+	switch {
+	case p.Terminating:
+		connector.Problem = "pod is terminating"
+		return connector
+	case !p.Running:
 		connector.Problem = "pod is " + phaseOrUnknown(p.Phase)
 		return connector
 	}
 
-	readyCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	_, err := s.repo.Fetch(readyCtx, p, "ready")
-	cancel()
-	connector.Ready = err == nil
+	// Both reads at once, each with its own deadline, so a silent connector costs
+	// one timeout rather than two.
+	var readyErr, metricsErr error
+	var body []byte
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		readyCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
+		defer cancel()
+		_, readyErr = s.repo.Fetch(readyCtx, p, "ready")
+	}()
+	go func() {
+		defer wg.Done()
+		metricsCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
+		defer cancel()
+		body, metricsErr = s.repo.Fetch(metricsCtx, p, "metrics")
+	}()
+	wg.Wait()
 
-	metricsCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	body, err := s.repo.Fetch(metricsCtx, p, "metrics")
-	cancel()
-	if err != nil {
+	connector.Ready = readyErr == nil
+	if metricsErr != nil {
 		connector.Problem = "metrics did not answer"
 		return connector
 	}
 
+	connector.MetricsAvailable = true
 	m := parseMetrics(string(body))
 	connector.Connections = m.connections
 	connector.Locations = m.locations

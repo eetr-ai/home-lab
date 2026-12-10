@@ -62,11 +62,12 @@ func (r *Repository) ListPods(ctx context.Context) ([]Pod, error) {
 	for i := range list.Items {
 		item := &list.Items[i]
 		pods = append(pods, Pod{
-			Name:    item.Name,
-			Node:    item.Spec.NodeName,
-			IP:      item.Status.PodIP,
-			Running: item.Status.Phase == corev1.PodRunning && item.DeletionTimestamp == nil,
-			Phase:   string(item.Status.Phase),
+			Name:        item.Name,
+			Node:        item.Spec.NodeName,
+			IP:          item.Status.PodIP,
+			Running:     item.Status.Phase == corev1.PodRunning && item.DeletionTimestamp == nil,
+			Terminating: item.DeletionTimestamp != nil,
+			Phase:       string(item.Status.Phase),
 		})
 	}
 	sort.Slice(pods, func(a, b int) bool { return pods[a].Name < pods[b].Name })

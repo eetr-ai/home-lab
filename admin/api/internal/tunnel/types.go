@@ -25,6 +25,10 @@ type Connector struct {
 	Requests int64  `json:"requests"`
 	Errors   int64  `json:"errors"`
 	Version  string `json:"version"`
+	// MetricsAvailable says whether the counts above were read at all. False
+	// means the metrics endpoint did not answer, so a zero is unknown rather than
+	// a measurement — a connector can be ready and still have no metrics read.
+	MetricsAvailable bool `json:"metricsAvailable"`
 	// Problem says why the rest is empty when the connector could not be read:
 	// a pod that is not running, or one that did not answer.
 	Problem string `json:"problem,omitempty"`
@@ -32,9 +36,12 @@ type Connector struct {
 
 // Pod is a connector pod as the repository found it.
 type Pod struct {
-	Name    string
-	Node    string
-	IP      string
+	Name string
+	Node string
+	IP   string
+	// Running is a Running pod that is not being deleted; only those are probed.
 	Running bool
-	Phase   string
+	// Terminating is a pod being deleted, which can still report Running.
+	Terminating bool
+	Phase       string
 }

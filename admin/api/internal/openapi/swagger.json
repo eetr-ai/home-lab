@@ -2506,6 +2506,10 @@
                         "type": "array",
                         "uniqueItems": false
                     },
+                    "metricsAvailable": {
+                        "description": "MetricsAvailable says whether the counts above were read at all. False\nmeans the metrics endpoint did not answer, so a zero is unknown rather than\na measurement — a connector can be ready and still have no metrics read.",
+                        "type": "boolean"
+                    },
                     "node": {
                         "type": "string"
                     },
