@@ -35,6 +35,20 @@ func (r *Repository) Close(ctx context.Context) {
 	_ = r.client.Disconnect(ctx)
 }
 
+// ServerVersion returns the server's version, e.g. "8.2.1".
+//
+// buildInfo runs against admin and needs no privilege beyond being signed in.
+func (r *Repository) ServerVersion(ctx context.Context) (string, error) {
+	var info struct {
+		Version string `bson:"version"`
+	}
+	err := r.client.Database("admin").RunCommand(ctx, bson.D{{Key: "buildInfo", Value: 1}}).Decode(&info)
+	if err != nil {
+		return "", fmt.Errorf("read the server version: %w", err)
+	}
+	return info.Version, nil
+}
+
 // ListDatabases returns every database on the server.
 func (r *Repository) ListDatabases(ctx context.Context) ([]Database, error) {
 	result, err := r.client.ListDatabases(ctx, bson.D{})

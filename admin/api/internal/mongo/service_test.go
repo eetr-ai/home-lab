@@ -36,6 +36,8 @@ func newFakeRepo() *fakeRepo {
 	}
 }
 
+func (f *fakeRepo) ServerVersion(context.Context) (string, error) { return "", nil }
+
 func (f *fakeRepo) ListDatabases(context.Context) ([]Database, error) {
 	out := make([]Database, 0, len(f.databases))
 	for name := range f.databases {

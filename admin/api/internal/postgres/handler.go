@@ -22,6 +22,7 @@ func NewHandler(service *Service) *Handler {
 // Register adds the PostgreSQL routes to a mux that already requires a verified
 // caller.
 func (h *Handler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/postgres/server", h.readServer)
 	mux.HandleFunc("GET /api/postgres/databases", h.listDatabases)
 	mux.HandleFunc("POST /api/postgres/databases", h.createDatabase)
 	mux.HandleFunc("DELETE /api/postgres/databases/{database}", h.dropDatabase)
@@ -298,6 +299,27 @@ func (h *Handler) execute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, result)
+}
+
+// readServer reports what the server is, rather than what it holds.
+//
+//	@Summary		Describe the server
+//	@Description	The server's own version, read from the server itself rather than taken from
+//	@Description	a deployment pin, so the overview shows what is actually running.
+//	@Tags			postgres
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	postgres.Server
+//	@Failure		401	{object}	http.ErrorBody
+//	@Failure		500	{object}	http.ErrorBody
+//	@Router			/api/postgres/server [get]
+func (h *Handler) readServer(w http.ResponseWriter, r *http.Request) {
+	server, err := h.service.ReadServer(r.Context())
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, server)
 }
 
 // listDatabases returns every database on the server.

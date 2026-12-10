@@ -1,5 +1,11 @@
 package mongo
 
+// Server describes the database server itself, as opposed to anything on it.
+type Server struct {
+	// Version is the server's own version string, e.g. "18.1".
+	Version string `json:"version"`
+}
+
 // Database is a database on the server.
 type Database struct {
 	Name string `json:"name"`

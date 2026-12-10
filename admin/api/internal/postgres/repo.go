@@ -67,6 +67,18 @@ func (r *Repository) Close() {
 	r.pool.Close()
 }
 
+// ServerVersion returns the server's version, e.g. "18.1".
+//
+// server_version rather than version(): the latter is a sentence naming the
+// compiler and platform, where this is the number an operator compares.
+func (r *Repository) ServerVersion(ctx context.Context) (string, error) {
+	var version string
+	if err := r.pool.QueryRow(ctx, "SHOW server_version").Scan(&version); err != nil {
+		return "", fmt.Errorf("read the server version: %w", err)
+	}
+	return version, nil
+}
+
 // ListDatabases returns every database on the server.
 func (r *Repository) ListDatabases(ctx context.Context) ([]Database, error) {
 	const query = `
