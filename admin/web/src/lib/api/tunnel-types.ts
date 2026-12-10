@@ -23,6 +23,11 @@ export interface TunnelConnector {
 	requests: number;
 	errors: number;
 	version: string;
+	/**
+	 * Whether the counts were read at all. False means the metrics endpoint did
+	 * not answer: a zero is unknown, not a measurement.
+	 */
+	metricsAvailable: boolean;
 	/** Why the counts are empty, when the connector could not be read. */
 	problem?: string;
 }

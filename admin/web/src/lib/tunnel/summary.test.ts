@@ -12,6 +12,7 @@ function connector(pod: string, overrides: Partial<TunnelConnector> = {}): Tunne
 		requests: 10,
 		errors: 0,
 		version: "2026.11.0",
+		metricsAvailable: true,
 		...overrides,
 	};
 }
@@ -27,6 +28,7 @@ describe("summarizeTunnel", () => {
 			ready: 2,
 			total: 2,
 			connections: 8,
+			unmeasured: 0,
 		});
 	});
 
@@ -38,6 +40,18 @@ describe("summarizeTunnel", () => {
 	it("does not count a connector that is ready but holds no connection", () => {
 		const summary = summarizeTunnel(status(connector("a"), connector("b", { connections: 0 })));
 		expect(summary.state).toBe("degraded");
+	});
+
+	it("counts a ready connector whose metrics did not answer as up, not as an outage", () => {
+		const summary = summarizeTunnel(
+			status(connector("a", { metricsAvailable: false, connections: 0, problem: "metrics did not answer" })),
+		);
+		expect(summary).toMatchObject({ state: "healthy", ready: 1, connections: 0, unmeasured: 1 });
+	});
+
+	it("still treats measured zero connections as not carrying traffic", () => {
+		const summary = summarizeTunnel(status(connector("a", { connections: 0 })));
+		expect(summary).toMatchObject({ state: "down", ready: 0, unmeasured: 0 });
 	});
 
 	it("is down when no connector is ready", () => {

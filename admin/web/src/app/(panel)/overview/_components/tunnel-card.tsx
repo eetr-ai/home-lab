@@ -17,13 +17,18 @@ const STATE_TONE: Record<TunnelState, string> = {
 	absent: "text-muted-foreground",
 };
 
+/** A suffix for when some ready connectors could not be measured. */
+function unmeasuredNote(summary: TunnelSummary): string {
+	return summary.unmeasured > 0 ? ` (metrics unavailable for ${summary.unmeasured})` : "";
+}
+
 /** The one-line verdict, coloured by state. */
 function headline(summary: TunnelSummary, status: TunnelStatus): string {
 	switch (summary.state) {
 		case "healthy":
-			return `Healthy — ${plural(summary.total, "connector")}, ${plural(summary.connections, "edge connection")}`;
+			return `Healthy — ${plural(summary.total, "connector")}, ${plural(summary.connections, "edge connection")}${unmeasuredNote(summary)}`;
 		case "degraded":
-			return `Degraded — ${summary.ready} of ${summary.total} connectors ready`;
+			return `Degraded — ${summary.ready} of ${summary.total} connectors ready${unmeasuredNote(summary)}`;
 		case "down":
 			return "Down — no connector is ready, so the public routes are unreachable";
 		case "absent":
