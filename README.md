@@ -365,17 +365,31 @@ chart on a local [k3d](https://k3d.io) cluster instead, with PostgreSQL and
 MongoDB as containers beside it, and reads the same `admin/.env`; see the
 [local cluster guide](docs/local-cluster.md).
 
-## Releasing the admin panel
+## Releases
 
-The [admin panel](admin/) is versioned independently of the infrastructure around
-it. release-please reads the Conventional Commit history and keeps a release pull
-request open; merging it tags `admin-vX.Y.Z`. That tag fires the Cloud Build
+release-please versions two packages from the Conventional Commit history, each
+with its own release pull request, changelog, and tags:
+
+| Package | Covers | Tag | Changelog |
+| --- | --- | --- | --- |
+| `admin` | the [admin panel](admin/) | `admin-vX.Y.Z` | [admin/CHANGELOG.md](admin/CHANGELOG.md) |
+| `lab` | everything else: Terraform, Ansible, the platform chart, scripts, docs | `lab-vX.Y.Z` | [CHANGELOG.md](CHANGELOG.md) |
+
+A commit that only touches `admin/` counts for the panel alone; one that touches
+both, such as a Kubernetes upgrade that also bumps the console's kubectl, appears
+in both changelogs. A `lab` tag only records a version of the infrastructure —
+nothing builds or deploys from it.
+
+### Releasing the admin panel
+
+The panel is versioned independently of the infrastructure around it. Merging
+its release pull request tags `admin-vX.Y.Z`. That tag fires the Cloud Build
 trigger declared in [terraform/gcp](terraform/gcp/README.md), which builds both
 images and publishes them to Artifact Registry under the tag's version, alongside
 the chart that references them.
 
 Commits touching only `ansible/`, `terraform/`, or `charts/platform/` are outside
-the released package, so infrastructure work never moves the panel's version.
+the panel's package, so infrastructure work never moves the panel's version.
 
 To exercise the pipeline without cutting a release:
 
