@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import type { TunnelConnector, TunnelStatus } from "@/lib/api/types";
+import { edgeLocations, formatLocations, summarizeTunnel } from "./summary";
+
+function connector(pod: string, overrides: Partial<TunnelConnector> = {}): TunnelConnector {
+	return {
+		pod,
+		node: `node-${pod}`,
+		ready: true,
+		connections: 4,
+		locations: ["sjc01", "sjc11", "sjc01", "sjc08"],
+		requests: 10,
+		errors: 0,
+		version: "2026.11.0",
+		...overrides,
+	};
+}
+
+function status(...connectors: TunnelConnector[]): TunnelStatus {
+	return { namespace: "platform-system", selector: "app=cloudflared", connectors };
+}
+
+describe("summarizeTunnel", () => {
+	it("is healthy when every connector is ready and connected, on separate nodes", () => {
+		expect(summarizeTunnel(status(connector("a"), connector("b")))).toEqual({
+			state: "healthy",
+			ready: 2,
+			total: 2,
+			connections: 8,
+		});
+	});
+
+	it("is degraded when only some connectors are ready, and counts only theirs", () => {
+		const summary = summarizeTunnel(status(connector("a"), connector("b", { ready: false, connections: 0 })));
+		expect(summary).toMatchObject({ state: "degraded", ready: 1, total: 2, connections: 4 });
+	});
+
+	it("does not count a connector that is ready but holds no connection", () => {
+		const summary = summarizeTunnel(status(connector("a"), connector("b", { connections: 0 })));
+		expect(summary.state).toBe("degraded");
+	});
+
+	it("is down when no connector is ready", () => {
+		const summary = summarizeTunnel(
+			status(connector("a", { ready: false, connections: 0, problem: "pod is Pending" })),
+		);
+		expect(summary).toMatchObject({ state: "down", ready: 0, total: 1, connections: 0 });
+	});
+
+	it("is absent when there are no connectors at all", () => {
+		expect(summarizeTunnel(status()).state).toBe("absent");
+	});
+
+	it("names the node when every ready connector shares it", () => {
+		const summary = summarizeTunnel(
+			status(connector("a", { node: "worker-1" }), connector("b", { node: "worker-1" })),
+		);
+		expect(summary.sharedNode).toBe("worker-1");
+		expect(summary.state).toBe("healthy");
+	});
+
+	it("does not call a single connector shared", () => {
+		expect(summarizeTunnel(status(connector("a"))).sharedNode).toBeUndefined();
+	});
+
+	it("ignores a connector that is not ready when looking for a shared node", () => {
+		const summary = summarizeTunnel(
+			status(
+				connector("a", { node: "worker-1" }),
+				connector("b", { node: "worker-1" }),
+				connector("c", { node: "worker-2", ready: false, connections: 0 }),
+			),
+		);
+		expect(summary.sharedNode).toBe("worker-1");
+	});
+});
+
+describe("edgeLocations", () => {
+	it("groups connections by data centre, most used first, then by name", () => {
+		expect(edgeLocations(connector("a"))).toEqual([
+			{ code: "sjc01", count: 2 },
+			{ code: "sjc08", count: 1 },
+			{ code: "sjc11", count: 1 },
+		]);
+	});
+
+	it("is empty for a connector with no connections", () => {
+		expect(edgeLocations(connector("a", { locations: [] }))).toEqual([]);
+	});
+});
+
+describe("formatLocations", () => {
+	it("marks a data centre reached more than once", () => {
+		expect(formatLocations(edgeLocations(connector("a")))).toBe("sjc01 ×2, sjc08, sjc11");
+	});
+});
