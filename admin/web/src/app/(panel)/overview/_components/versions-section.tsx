@@ -10,7 +10,7 @@ function Group({ group }: { group: VersionGroup }) {
 			<h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{group.title}</h3>
 			<dl className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
 				{group.entries.map((entry) => (
-					<div key={`${entry.name}\u0000${entry.version}`} className="py-1 text-sm">
+					<div key={entry.key} className="py-1 text-sm">
 						<div className="flex items-baseline justify-between gap-3">
 							<dt className="truncate" title={entry.name}>
 								{entry.name}
@@ -18,6 +18,11 @@ function Group({ group }: { group: VersionGroup }) {
 							<dd className="shrink-0 font-mono text-xs">{entry.version}</dd>
 						</div>
 						{entry.note ? <p className="text-xs text-warning-fg">{entry.note}</p> : null}
+						{entry.detail ? (
+							<p className="truncate font-mono text-xs text-muted-foreground" title={entry.detail}>
+								{entry.detail}
+							</p>
+						) : null}
 					</div>
 				))}
 			</dl>

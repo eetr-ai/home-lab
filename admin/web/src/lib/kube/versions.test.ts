@@ -13,8 +13,14 @@ function node(name: string, overrides: Partial<NodeVersions> = {}): NodeVersions
 	};
 }
 
-function component(namespace: string, workload: string, name = workload, version = "1.0"): ComponentVersion {
-	return { namespace, kind: "Deployment", workload, name, version, image: `${name}:${version}` };
+function component(
+	namespace: string,
+	workload: string,
+	name = workload,
+	version = "1.0",
+	image = `${name}:${version}`,
+): ComponentVersion {
+	return { namespace, kind: "Deployment", workload, name, version, image };
 }
 
 describe("spreadAcross", () => {
@@ -52,10 +58,10 @@ describe("clusterGroup", () => {
 	it("reports a uniform cluster with no notes", () => {
 		const group = clusterGroup({ kubernetes: "v1.37.4", nodes: [node("cp-1"), node("worker-1")], components: [] });
 		expect(group.entries).toEqual([
-			{ name: "Kubernetes", version: "v1.37.4" },
-			{ name: "Container runtime", version: "containerd 2.2.2" },
-			{ name: "Kernel", version: "7.0.0-48-generic" },
-			{ name: "Operating system", version: "Ubuntu 26.04.1 LTS" },
+			{ name: "Kubernetes", key: "Kubernetes", version: "v1.37.4" },
+			{ name: "Container runtime", key: "Container runtime", version: "containerd 2.2.2" },
+			{ name: "Kernel", key: "Kernel", version: "7.0.0-48-generic" },
+			{ name: "Operating system", key: "Operating system", version: "Ubuntu 26.04.1 LTS" },
 		]);
 	});
 
@@ -69,12 +75,12 @@ describe("clusterGroup", () => {
 			],
 			components: [],
 		});
-		expect(group.entries[0]).toEqual({
+		expect(group.entries[0]).toMatchObject({
 			name: "Kubernetes",
 			version: "v1.37.4",
 			note: "kubelet v1.36.6 on worker-1",
 		});
-		expect(group.entries[2]).toEqual({
+		expect(group.entries[2]).toMatchObject({
 			name: "Kernel",
 			version: "7.0.0-48-generic",
 			note: "7.0.0-44-generic on cp-1",
@@ -101,9 +107,9 @@ describe("componentGroups", () => {
 			component("calico-system", "calico-node", "calico/calico", "v3.33.1"),
 			component("calico-system", "calico-node", "calico/node", "v3.33.1"),
 		]);
-		expect(groups[0].entries).toEqual([
-			{ name: "calico/calico", version: "v3.33.1" },
-			{ name: "calico/node", version: "v3.33.1" },
+		expect(groups[0].entries.map((e) => [e.name, e.version, e.detail])).toEqual([
+			["calico/calico", "v3.33.1", undefined],
+			["calico/node", "v3.33.1", undefined],
 		]);
 	});
 
@@ -113,6 +119,30 @@ describe("componentGroups", () => {
 			component("apps", "worker", "app", "1.1"),
 		]);
 		expect(groups[0].entries.map((e) => e.version)).toEqual(["1.0", "1.1"]);
+	});
+
+	it("keeps one tag with two digests apart and shows each reference", () => {
+		const a = "quay.io/x/app:1.0@sha256:aaaaaaaaaaaa1111";
+		const b = "quay.io/x/app:1.0@sha256:bbbbbbbbbbbb2222";
+		const groups = componentGroups([
+			component("apps", "api", "x/app", "1.0", a),
+			component("apps", "worker", "x/app", "1.0", b),
+			component("apps", "web", "x/web", "2.0"),
+		]);
+		expect(groups[0].entries.map((e) => [e.name, e.detail])).toEqual([
+			["x/app", a],
+			["x/app", b],
+			["x/web", undefined],
+		]);
+	});
+
+	it("still lists one reference used by several workloads once, with no detail", () => {
+		const image = "quay.io/x/app:1.0@sha256:aaaaaaaaaaaa1111";
+		const groups = componentGroups([
+			component("apps", "api", "x/app", "1.0", image),
+			component("apps", "worker", "x/app", "1.0", image),
+		]);
+		expect(groups[0].entries).toEqual([{ name: "x/app", version: "1.0", key: image }]);
 	});
 
 	it("does not merge the same image across namespaces", () => {
