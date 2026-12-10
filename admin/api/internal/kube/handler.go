@@ -51,6 +51,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/kubernetes/nodes", h.listNodes)
 	mux.HandleFunc("GET /api/kubernetes/storage", h.readStorage)
 	mux.HandleFunc("GET /api/kubernetes/summary", h.readSummary)
+	mux.HandleFunc("GET /api/kubernetes/versions", h.readVersions)
 	mux.HandleFunc("GET /api/kubernetes/namespaces/{namespace}/pods/{pod}/logs", h.podLogs)
 	mux.HandleFunc("GET /api/kubernetes/namespaces/{namespace}/workloads/{kind}/{name}",
 		h.readWorkload)
@@ -417,6 +418,34 @@ func (h *Handler) readSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, summary)
+}
+
+// readVersions returns what the cluster runs.
+//
+//	@Summary		Read cluster versions
+//	@Description	The Kubernetes version the API server reports, the kubelet, container
+//	@Description	runtime, kernel, and operating system on each node, and the version of
+//	@Description	every image the workloads run, including kubeadm's static control-plane
+//	@Description	pods. Read from the cluster, so it shows what is deployed rather than
+//	@Description	what the repository pins.
+//	@Description
+//	@Description	components has one entry per distinct image per workload, sorted by
+//	@Description	namespace then workload. version is the image tag, a short digest for an
+//	@Description	image pinned only by digest, or "latest" when the image has neither.
+//	@Tags			kubernetes
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	kube.Versions
+//	@Failure		401	{object}	http.ErrorBody
+//	@Failure		403	{object}	http.ErrorBody
+//	@Router			/api/kubernetes/versions [get]
+func (h *Handler) readVersions(w http.ResponseWriter, r *http.Request) {
+	versions, err := h.service.ReadVersions(r.Context())
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, versions)
 }
 
 // readWorkload returns one workload and everything around it.

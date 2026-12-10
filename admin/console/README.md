@@ -18,7 +18,7 @@ smoke.sh           checks run inside the built image by `task test`
 ```
 
 The pod's ServiceAccount is cluster-admin, so what is installed is what that job
-needs: `kubectl` (the cluster's 1.36 minor), `helm` (the repository's pin), `k9s`,
+needs: `kubectl` (the cluster's 1.37 minor), `helm` (the repository's pin), `k9s`,
 `ssh`, `git`, `curl`, `jq`, `vim`, under zsh and tmux.
 
 ## Contracts

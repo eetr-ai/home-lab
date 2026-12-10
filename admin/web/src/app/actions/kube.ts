@@ -10,6 +10,7 @@ import type {
 	ClusterEvent,
 	ClusterNode,
 	ClusterSummary,
+	ClusterVersions,
 	CreateNamespace,
 	Namespace,
 	Pod,
@@ -164,6 +165,10 @@ export async function readStorage(): Promise<ActionResult<Storage>> {
 
 export async function readSummary(): Promise<ActionResult<ClusterSummary>> {
 	return withRead(() => kube.readSummary());
+}
+
+export async function readVersions(): Promise<ActionResult<ClusterVersions>> {
+	return withRead(() => kube.readVersions());
 }
 
 export async function readWorkload(

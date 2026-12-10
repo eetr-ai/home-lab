@@ -732,6 +732,33 @@
                 },
                 "type": "object"
             },
+            "kube.ComponentVersion": {
+                "properties": {
+                    "image": {
+                        "description": "Image is the full reference, for when the short form is not enough.",
+                        "type": "string"
+                    },
+                    "kind": {
+                        "description": "Kind is the controller, or \"StaticPod\" for a kubeadm control-plane\ncomponent, which no controller owns.",
+                        "type": "string"
+                    },
+                    "name": {
+                        "description": "Name is the image without its registry, so it reads as the component.",
+                        "type": "string"
+                    },
+                    "namespace": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "description": "Version is the image tag; a short digest for an image pinned only by\ndigest; \"latest\" for one with neither.",
+                        "type": "string"
+                    },
+                    "workload": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "kube.Condition": {
                 "properties": {
                     "lastTransition": {
@@ -1017,6 +1044,26 @@
                 },
                 "type": "object"
             },
+            "kube.NodeVersions": {
+                "properties": {
+                    "containerRuntime": {
+                        "type": "string"
+                    },
+                    "kernel": {
+                        "type": "string"
+                    },
+                    "kubelet": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "os": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "kube.Pod": {
                 "properties": {
                     "containers": {
@@ -1275,6 +1322,29 @@
                     },
                     "workloads": {
                         "$ref": "#/components/schemas/kube.WorkloadSummary"
+                    }
+                },
+                "type": "object"
+            },
+            "kube.Versions": {
+                "properties": {
+                    "components": {
+                        "items": {
+                            "$ref": "#/components/schemas/kube.ComponentVersion"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "kubernetes": {
+                        "description": "Kubernetes is the API server's version, which is the cluster's version as\nfar as anything talking to it is concerned.",
+                        "type": "string"
+                    },
+                    "nodes": {
+                        "items": {
+                            "$ref": "#/components/schemas/kube.NodeVersions"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "type": "object"
@@ -7284,6 +7354,52 @@
                     }
                 ],
                 "summary": "Read cluster summary",
+                "tags": [
+                    "kubernetes"
+                ]
+            }
+        },
+        "/api/kubernetes/versions": {
+            "get": {
+                "description": "The Kubernetes version the API server reports, the kubelet, container\nruntime, kernel, and operating system on each node, and the version of\nevery image the workloads run, including kubeadm's static control-plane\npods. Read from the cluster, so it shows what is deployed rather than\nwhat the repository pins.\n\ncomponents has one entry per distinct image per workload, sorted by\nnamespace then workload. version is the image tag, a short digest for an\nimage pinned only by digest, or \"latest\" when the image has neither.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/kube.Versions"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Read cluster versions",
                 "tags": [
                     "kubernetes"
                 ]

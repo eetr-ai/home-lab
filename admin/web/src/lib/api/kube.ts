@@ -5,6 +5,7 @@ import type {
 	ClusterEvent,
 	ClusterNode,
 	ClusterSummary,
+	ClusterVersions,
 	CreateNamespace,
 	Namespace,
 	Pod,
@@ -198,6 +199,10 @@ export function readStorage(): Promise<ActionResult<Storage>> {
 
 export function readSummary(): Promise<ActionResult<ClusterSummary>> {
 	return call<ClusterSummary>("GET", "/api/kubernetes/summary");
+}
+
+export function readVersions(): Promise<ActionResult<ClusterVersions>> {
+	return call<ClusterVersions>("GET", "/api/kubernetes/versions");
 }
 
 export function readWorkload(

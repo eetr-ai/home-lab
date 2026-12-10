@@ -34,16 +34,16 @@ RUN apk add --no-cache \
       openssh-client git curl jq bash less vim \
       ca-certificates tzdata
 
-# kubectl at the newest 1.36 patch, because the cluster is 1.36 and kubectl
+# kubectl at the newest 1.37 patch, because the cluster is 1.37 and kubectl
 # supports one minor either side; helm at the repository's pin (Taskfile.yml's
 # HELM_VERSION), so the chart the console installs is rendered by the same helm
 # CI renders it with. To move one, replace its version and both sums:
 #   kubectl  https://dl.k8s.io/release/<v>/bin/linux/<arch>/kubectl.sha256
 #   helm     https://get.helm.sh/helm-<v>-linux-<arch>.tar.gz.sha256sum
 #   k9s      https://github.com/derailed/k9s/releases/download/<v>/checksums.sha256
-ARG KUBECTL_VERSION=v1.36.5
-ARG KUBECTL_SHA256_AMD64=33bc88a24c3b09cf55bfd59e6ca977881b61fc3f25ab65bc80c65b430248648e
-ARG KUBECTL_SHA256_ARM64=88fc1aca8fd0c1b44fe379f67c39bd6858bdfc50241dc55775f84d0f5b31da3a
+ARG KUBECTL_VERSION=v1.37.4
+ARG KUBECTL_SHA256_AMD64=dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
+ARG KUBECTL_SHA256_ARM64=266da77a984d697e61062c7e37ddfee81b95804913ea7e564a9188a04784d871
 ARG HELM_VERSION=v4.1.1
 ARG HELM_SHA256_AMD64=5d4c7623283e6dfb1971957f4b755468ab64917066a8567dd50464af298f4031
 ARG HELM_SHA256_ARM64=02a5fb7742469d2d132e24cb7c3f52885894043576588c6788b6813297629edd

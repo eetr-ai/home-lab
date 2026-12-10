@@ -1,7 +1,7 @@
 # Ansible Kubernetes bootstrap
 
 This layer turns the Terraform-created Ubuntu VMs into a kubeadm Kubernetes
-cluster. It pins Kubernetes v1.36.6 (`1.36.6-1.1` Debian packages), configures
+cluster. It pins Kubernetes v1.37.4 (`1.37.4-1.1` Debian packages), configures
 containerd with systemd cgroups, initializes one control plane with encrypted
 Secrets at rest, and joins two workers using short-lived tokens.
 
@@ -156,7 +156,7 @@ export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
 ./scripts/validate-cluster.sh
 ```
 
-The script requires exactly three Ready nodes on v1.36.6, waits for Calico,
+The script requires exactly three Ready nodes on v1.37.4, waits for Calico,
 runs `scripts/check-pod-network.sh` (pod-to-pod across every node pair, a
 Service by DNS name, outgoing NAT, and a default-deny NetworkPolicy), creates a temporary Secret, and checks its
 raw etcd record. The record must use the `secretbox` envelope and must not
@@ -177,6 +177,33 @@ before other services can run. After Calico validates, install the platform
 umbrella chart described in [the platform guide](../charts/platform/README.md).
 Its Traefik routing
 contract is Kubernetes Gateway API, not `Ingress` or Traefik-specific routes.
+
+## Upgrading Kubernetes
+
+Kubernetes moves one minor version at a time. Bump the three pins in
+`inventory/group_vars/all.yml` (`kubernetes_version`,
+`kubernetes_package_version`, `kubernetes_package_repository_minor`), along
+with `KUBE_VERSION` in the Taskfile, the kubeconform version in CI, and the
+expected version in `scripts/validate-cluster.sh`. Then, from the repository
+root:
+
+```bash
+(cd ansible && ansible-playbook playbooks/upgrade.yml)
+export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
+./scripts/validate-cluster.sh
+```
+
+The playbook snapshots etcd to `/var/lib/etcd/pre-upgrade-VERSION.db` on the
+control plane, runs `kubeadm upgrade apply` there, then upgrades each worker in
+turn: `kubeadm upgrade node`, drain, kubelet and kubectl, restart, uncordon.
+With one control plane the API is unavailable for a minute or two while its
+static pods restart; running workloads are not interrupted by that. A node
+already at the pin is skipped, so a rerun after a failure resumes. Check the
+target's release notes and the CNI's tested versions before bumping.
+
+Remove the etcd snapshot once the cluster has proven itself. The playbook never
+overwrites it: a rerun after a partial failure keeps the snapshot taken before
+the first attempt, which is the one a rollback needs.
 
 ## Rebuild and recovery
 
