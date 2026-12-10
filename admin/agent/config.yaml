@@ -470,6 +470,7 @@ flows:
             description: >
               Call the admin panel's API. The cluster: /api/kubernetes/summary,
               /api/kubernetes/versions (what every node and component runs),
+              /api/tunnel (the Cloudflare tunnel's connectors and their health),
               /api/kubernetes/nodes, /api/kubernetes/namespaces,
               /api/kubernetes/namespaces/{namespace}/pods, and the workloads,
               events and storage routes beside them. The databases:
