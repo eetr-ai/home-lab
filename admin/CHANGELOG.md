@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.14.1...admin-v1.15.0) (2026-12-10)
+
+
+### Features
+
+* **admin:** overview cards with versions and Helm, and a docked log panel ([#173](https://github.com/eetr-ai/home-lab/issues/173)) ([ef28fca](https://github.com/eetr-ai/home-lab/commit/ef28fca6292f350e6453519b6d56d193d68f4b5e))
+
 ## [1.14.1](https://github.com/eetr-ai/home-lab/compare/admin-v1.14.0...admin-v1.14.1) (2026-12-10)
 
 
