@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -65,6 +66,29 @@ func verifyStringsAreConforming(ctx context.Context, conn *pgx.Conn) error {
 // Close releases the connection pool.
 func (r *Repository) Close() {
 	r.pool.Close()
+}
+
+// ServerVersion returns the server's version, e.g. "18.7".
+//
+// server_version rather than version(): the latter is a sentence naming the
+// compiler and platform, where this is the number an operator compares.
+// Distribution packages append their own build to it — "18.7 (Debian
+// 18.7-1.pgdg12+2)" — which is dropped; see serverVersionNumber.
+func (r *Repository) ServerVersion(ctx context.Context) (string, error) {
+	var version string
+	if err := r.pool.QueryRow(ctx, "SHOW server_version").Scan(&version); err != nil {
+		return "", fmt.Errorf("read the server version: %w", err)
+	}
+	return serverVersionNumber(version), nil
+}
+
+// serverVersionNumber keeps the version itself from a server_version string,
+// dropping any packager's suffix after it.
+func serverVersionNumber(raw string) string {
+	if fields := strings.Fields(raw); len(fields) > 0 {
+		return fields[0]
+	}
+	return raw
 }
 
 // ListDatabases returns every database on the server.

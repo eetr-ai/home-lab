@@ -9,7 +9,7 @@ import type { Pod } from "@/lib/api/types";
 import { LogPanel } from "../../../_components/logs/log-panel";
 
 /**
- * The pods table, with a log panel that opens under it.
+ * The pods table, with a log panel docked to the bottom of the viewport.
  *
  * A Client Component because opening the panel is browser state and the log
  * stream is a fetch the browser holds open — a Server Component can do neither.

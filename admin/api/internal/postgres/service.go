@@ -46,6 +46,7 @@ const reservedPrefix = "pg_"
 //
 //nolint:interfacebloat // the persistence surface is genuinely this wide.
 type repository interface {
+	ServerVersion(ctx context.Context) (string, error)
 	ListDatabases(ctx context.Context) ([]Database, error)
 	CreateDatabase(ctx context.Context, name, owner string) error
 	DropDatabase(ctx context.Context, name string) error
@@ -82,6 +83,15 @@ type Service struct {
 // NewService builds the service.
 func NewService(repo repository) *Service {
 	return &Service{repo: repo}
+}
+
+// ReadServer reports the server's version.
+func (s *Service) ReadServer(ctx context.Context) (Server, error) {
+	version, err := s.repo.ServerVersion(ctx)
+	if err != nil {
+		return Server{}, err
+	}
+	return Server{Version: version}, nil
 }
 
 // ListDatabases returns every database on the server.

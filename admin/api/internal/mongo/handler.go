@@ -21,6 +21,7 @@ func NewHandler(service *Service) *Handler {
 // Register adds the MongoDB routes to a mux that already requires a verified
 // caller.
 func (h *Handler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/mongo/server", h.readServer)
 	mux.HandleFunc("GET /api/mongo/databases", h.listDatabases)
 	mux.HandleFunc("POST /api/mongo/databases", h.createDatabase)
 	mux.HandleFunc("DELETE /api/mongo/databases/{database}", h.dropDatabase)
@@ -32,6 +33,27 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/mongo/databases/{database}/users/{user}", h.dropUser)
 	mux.HandleFunc("PUT /api/mongo/databases/{database}/users/{user}", h.updateUser)
 	mux.HandleFunc("POST /api/mongo/databases/{database}/find", h.find)
+}
+
+// readServer reports what the server is, rather than what it holds.
+//
+//	@Summary		Describe the server
+//	@Description	The server's own version, read from the server itself rather than taken from
+//	@Description	a deployment pin, so the overview shows what is actually running.
+//	@Tags			mongo
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	mongo.Server
+//	@Failure		401	{object}	http.ErrorBody
+//	@Failure		500	{object}	http.ErrorBody
+//	@Router			/api/mongo/server [get]
+func (h *Handler) readServer(w http.ResponseWriter, r *http.Request) {
+	server, err := h.service.ReadServer(r.Context())
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, server)
 }
 
 // listDatabases returns every database on the server.

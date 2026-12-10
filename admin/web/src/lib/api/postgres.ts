@@ -7,6 +7,7 @@ import type {
 	ExecuteResult,
 	CreatePostgresDatabase,
 	CreatePostgresRole,
+	DatabaseServer,
 	PostgresDatabase,
 	PostgresExtension,
 	PostgresRelation,
@@ -23,6 +24,10 @@ import type {
  * path that carry them out. Mirrors admin/api/internal/postgres, so the vertical
  * seam runs from the browser to the database.
  */
+
+export function readServer(): Promise<ActionResult<DatabaseServer>> {
+	return call<DatabaseServer>("GET", "/api/postgres/server");
+}
 
 export function listDatabases(): Promise<ActionResult<PostgresDatabase[]>> {
 	return call<PostgresDatabase[]>("GET", "/api/postgres/databases");

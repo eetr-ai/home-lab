@@ -32,3 +32,11 @@ export interface ComponentVersion {
 	version: string;
 	image: string;
 }
+
+/**
+ * A database server's own description: GET /api/postgres/server and
+ * GET /api/mongo/server. The version is what the server reports, not a pin.
+ */
+export interface DatabaseServer {
+	version: string;
+}

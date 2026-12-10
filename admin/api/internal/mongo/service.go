@@ -34,6 +34,7 @@ var forbiddenRoles = []string{
 // repository is the persistence this service needs. Declared here, where it is
 // consumed, so the service can be tested without a MongoDB server.
 type repository interface {
+	ServerVersion(ctx context.Context) (string, error)
 	ListDatabases(ctx context.Context) ([]Database, error)
 	DropDatabase(ctx context.Context, name string) error
 	DatabaseExists(ctx context.Context, name string) (bool, error)
@@ -61,6 +62,15 @@ type Service struct {
 // NewService builds the service.
 func NewService(repo repository) *Service {
 	return &Service{repo: repo}
+}
+
+// ReadServer reports the server's version.
+func (s *Service) ReadServer(ctx context.Context) (Server, error) {
+	version, err := s.repo.ServerVersion(ctx)
+	if err != nil {
+		return Server{}, err
+	}
+	return Server{Version: version}, nil
 }
 
 // ListDatabases returns every database on the server.

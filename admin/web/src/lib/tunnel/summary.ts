@@ -1,15 +1,9 @@
-import type { TunnelConnector, TunnelStatus } from "@/lib/api/types";
+import type { TunnelStatus } from "@/lib/api/types";
 
 /** How the tunnel is doing, as one word the card can colour. */
 export type TunnelState = "healthy" | "degraded" | "down" | "absent";
 
-/** One Cloudflare data centre and how many connections reach it. */
-export interface EdgeLocation {
-	code: string;
-	count: number;
-}
-
-/** What the card shows above the per-connector rows. */
+/** What the overview's tunnel tile shows. */
 export interface TunnelSummary {
 	state: TunnelState;
 	ready: number;
@@ -58,19 +52,31 @@ export function summarizeTunnel(status: TunnelStatus): TunnelSummary {
 	return { state, ready, total, connections, unmeasured, ...(sharedNode ? { sharedNode } : {}) };
 }
 
-/**
- * A connector's edge connections grouped by data centre, most used first:
- * ["sjc01", "sjc11", "sjc01", "sjc08"] reads as sjc01 ×2, sjc08, sjc11.
- */
-export function edgeLocations(connector: TunnelConnector): EdgeLocation[] {
-	const counts = new Map<string, number>();
-	for (const code of connector.locations) counts.set(code, (counts.get(code) ?? 0) + 1);
-	return [...counts.entries()]
-		.map(([code, count]) => ({ code, count }))
-		.sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+/** The cloudflared version the connectors run, and any that run another. */
+export interface TunnelVersion {
+	version: string;
+	/** Set mid-rollout: "2026.10.0 on cloudflared-abc". */
+	note?: string;
 }
 
-/** The locations as one line: "sjc01 ×2, sjc08, sjc11". */
-export function formatLocations(locations: EdgeLocation[]): string {
-	return locations.map((l) => (l.count > 1 ? `${l.code} ×${l.count}` : l.code)).join(", ");
+/**
+ * The version most connectors report, for the card's corner.
+ *
+ * Connectors that reported none — metrics unreadable — are left out rather than
+ * counted as a version called "unknown". Null when none reported one.
+ */
+export function tunnelVersion(status: TunnelStatus): TunnelVersion | null {
+	const byVersion = new Map<string, string[]>();
+	for (const connector of status.connectors) {
+		if (!connector.version) continue;
+		const pods = byVersion.get(connector.version) ?? [];
+		pods.push(connector.pod);
+		byVersion.set(connector.version, pods);
+	}
+	const [common, ...others] = [...byVersion.entries()].sort(
+		([a, aPods], [b, bPods]) => bPods.length - aPods.length || a.localeCompare(b),
+	);
+	if (!common) return null;
+	const note = others.map(([version, pods]) => `${version} on ${pods.join(", ")}`).join("; ");
+	return { version: common[0], ...(note ? { note } : {}) };
 }

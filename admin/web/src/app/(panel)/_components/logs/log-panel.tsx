@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ScrollText, Trash2, X } from "lucide-react";
 import { IconButton, Select } from "@/components/ui";
 import { isPinnedToBottom } from "@/lib/logs/stream";
@@ -8,7 +9,19 @@ import { MAX_HEIGHT, MIN_HEIGHT, usePanelHeight, writePanelHeight } from "./pane
 import { useLogStream, type LogStatus } from "./use-log-stream";
 
 /**
- * A docked, resizable panel that live-tails one pod's log.
+ * A resizable panel, docked to the bottom of the viewport, that live-tails one
+ * pod's log.
+ *
+ * Sticky rather than fixed. It is portalled to the end of the section's
+ * `<main className="flex min-h-screen flex-col p-6">` — wherever the caller sits,
+ * which on a backup schedule is between two cards — so `sticky bottom-0` holds it to the bottom of the screen however long the list above is,
+ * while it stays exactly as wide as the content column — which follows the
+ * collapsible sidebar and the agent drawer without measuring either. `mt-auto`
+ * pins it down on a short page, and because it still takes its space in the flow
+ * the last rows of the list can be scrolled out from under it. The negative
+ * margins cancel the page padding so it meets the column's edges, and
+ * `order-last` keeps it last even if React later inserts a sibling after the
+ * portal's node.
  *
  * Ported from octo's PodLogPanel, which had already worked out the parts that are
  * easy to get wrong: the abort-on-unmount that tears the stream down all the way
@@ -57,7 +70,18 @@ export function LogPanel({
 	const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
 	const height = draggedHeight ?? storedHeight;
 	const scrollRef = useRef<HTMLDivElement>(null);
+	// The section's <main>, found from where the caller rendered us. A callback
+	// ref rather than an effect, which would be a synchronous setState in an
+	// effect; stable, so React does not detach and reattach it on every render.
+	const [host, setHost] = useState<HTMLElement | null>(null);
+	const findHost = useCallback((node: HTMLSpanElement | null) => {
+		if (node) setHost(node.closest("main"));
+	}, []);
 	const pinnedRef = useRef(true);
+	// Detaches an in-flight resize when the panel unmounts — Escape mid-drag —
+	// without saving the unfinished height the operator never saw settle.
+	const stopResize = useRef<(() => void) | null>(null);
+	useEffect(() => () => stopResize.current?.(), []);
 
 	const { lines, status, error, clear } = useLogStream({
 		namespace,
@@ -68,6 +92,18 @@ export function LogPanel({
 		tail: DEFAULT_TAIL,
 		previous,
 	});
+
+	// Escape closes it, unless something layered above it — a dialog, a side
+	// panel — is what the key was meant for.
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+			onClose();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [onClose]);
 
 	useEffect(() => {
 		const element = scrollRef.current;
@@ -99,10 +135,14 @@ export function LogPanel({
 		// gesture, or a pointer that leaves the browser, never produces an up. The
 		// move listener would then stay attached for the life of the panel and the
 		// height would keep following a pointer with no button held.
-		const onEnd = () => {
+		const detach = () => {
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onEnd);
 			window.removeEventListener("pointercancel", onEnd);
+			stopResize.current = null;
+		};
+		const onEnd = () => {
+			detach();
 			writePanelHeight(latest);
 			// Hand control back to the store, which now holds the same number.
 			setDraggedHeight(null);
@@ -110,12 +150,14 @@ export function LogPanel({
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onEnd);
 		window.addEventListener("pointercancel", onEnd);
+		stopResize.current = detach;
 	}
 
-	return (
+	const panel = (
 		<section
 			style={{ height }}
-			className="relative mt-6 flex shrink-0 flex-col rounded-card border border-border bg-surface-sunken"
+			aria-label={`Log of ${pod}`}
+			className="sticky bottom-0 z-20 order-last -mx-6 -mb-6 mt-auto flex shrink-0 flex-col rounded-t-card border-t border-border bg-surface-sunken shadow-xl animate-in slide-in-from-bottom duration-200"
 		>
 			<div
 				role="separator"
@@ -161,7 +203,7 @@ export function LogPanel({
 					<IconButton aria-label="Clear the log" title="Clear" onClick={clear}>
 						<Trash2 className="h-4 w-4" />
 					</IconButton>
-					<IconButton aria-label="Close the log panel" title="Close" onClick={onClose}>
+					<IconButton aria-label="Close the log panel" title="Close (Esc)" onClick={onClose}>
 						<X className="h-4 w-4" />
 					</IconButton>
 				</div>
@@ -175,6 +217,16 @@ export function LogPanel({
 				<LogBody lines={lines} status={status} error={error} />
 			</div>
 		</section>
+	);
+
+	const anchor = <span hidden ref={findHost} />;
+	if (!host) return anchor;
+
+	return (
+		<>
+			{anchor}
+			{createPortal(panel, host)}
+		</>
 	);
 }
 

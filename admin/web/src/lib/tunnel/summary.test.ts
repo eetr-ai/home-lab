@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TunnelConnector, TunnelStatus } from "@/lib/api/types";
-import { edgeLocations, formatLocations, summarizeTunnel } from "./summary";
+import { summarizeTunnel, tunnelVersion } from "./summary";
 
 function connector(pod: string, overrides: Partial<TunnelConnector> = {}): TunnelConnector {
 	return {
@@ -89,22 +89,27 @@ describe("summarizeTunnel", () => {
 	});
 });
 
-describe("edgeLocations", () => {
-	it("groups connections by data centre, most used first, then by name", () => {
-		expect(edgeLocations(connector("a"))).toEqual([
-			{ code: "sjc01", count: 2 },
-			{ code: "sjc08", count: 1 },
-			{ code: "sjc11", count: 1 },
-		]);
+describe("tunnelVersion", () => {
+	it("is the version every connector runs", () => {
+		expect(tunnelVersion(status(connector("a"), connector("b")))).toEqual({ version: "2026.11.0" });
 	});
 
-	it("is empty for a connector with no connections", () => {
-		expect(edgeLocations(connector("a", { locations: [] }))).toEqual([]);
+	it("takes the most common version and names the connectors on any other", () => {
+		expect(
+			tunnelVersion(
+				status(connector("a"), connector("b", { version: "2026.10.0" }), connector("c")),
+			),
+		).toEqual({ version: "2026.11.0", note: "2026.10.0 on b" });
 	});
-});
 
-describe("formatLocations", () => {
-	it("marks a data centre reached more than once", () => {
-		expect(formatLocations(edgeLocations(connector("a")))).toBe("sjc01 ×2, sjc08, sjc11");
+	it("leaves out connectors that reported no version", () => {
+		expect(tunnelVersion(status(connector("a", { version: "" }), connector("b")))).toEqual({
+			version: "2026.11.0",
+		});
+	});
+
+	it("is null when no connector reported one, or there are none", () => {
+		expect(tunnelVersion(status(connector("a", { version: "" })))).toBeNull();
+		expect(tunnelVersion(status())).toBeNull();
 	});
 });

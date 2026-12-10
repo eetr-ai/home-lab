@@ -1647,6 +1647,15 @@
                 },
                 "type": "object"
             },
+            "mongo.Server": {
+                "properties": {
+                    "version": {
+                        "description": "Version is the server's own version string, e.g. \"18.1\".",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "mongo.UpdateUserRequest": {
                 "properties": {
                     "password": {
@@ -2147,6 +2156,15 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "postgres.Server": {
+                "properties": {
+                    "version": {
+                        "description": "Version is the server's own version string, e.g. \"18.1\".",
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -8345,6 +8363,52 @@
                 ]
             }
         },
+        "/api/mongo/server": {
+            "get": {
+                "description": "The server's own version, read from the server itself rather than taken from\na deployment pin, so the overview shows what is actually running.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/mongo.Server"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Describe the server",
+                "tags": [
+                    "mongo"
+                ]
+            }
+        },
         "/api/postgres/databases": {
             "get": {
                 "responses": {
@@ -9591,6 +9655,52 @@
                     }
                 ],
                 "summary": "Update a role",
+                "tags": [
+                    "postgres"
+                ]
+            }
+        },
+        "/api/postgres/server": {
+            "get": {
+                "description": "The server's own version, read from the server itself rather than taken from\na deployment pin, so the overview shows what is actually running.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/postgres.Server"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Describe the server",
                 "tags": [
                     "postgres"
                 ]

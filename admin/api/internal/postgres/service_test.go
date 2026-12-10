@@ -90,6 +90,8 @@ func (f *fakeRepo) Execute(_ context.Context, database, sql string) (ExecuteResu
 	return f.executeResult, f.err
 }
 
+func (f *fakeRepo) ServerVersion(context.Context) (string, error) { return "", nil }
+
 func (f *fakeRepo) ListDatabases(context.Context) ([]Database, error) {
 	if f.err != nil {
 		return nil, f.err
