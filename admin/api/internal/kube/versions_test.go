@@ -126,7 +126,7 @@ func TestAssembleVersionsKeepsWorkloadsOfDifferentKindsApart(t *testing.T) {
 		{Kind: "StatefulSet", Name: "cache", Namespace: "apps", Images: []string{"redis:8"}},
 	}
 	got := assembleVersions("v1.37.4", []NodeVersions{}, nil, workloads)
-	kinds := []string{}
+	kinds := make([]string, 0, len(got.Components))
 	for _, c := range got.Components {
 		kinds = append(kinds, c.Kind)
 	}
