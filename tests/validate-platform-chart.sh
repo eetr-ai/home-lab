@@ -260,4 +260,27 @@ if ! grep -q 'clientNamespaceLabel' <<<"$label_error"; then
   exit 1
 fi
 
+# Every public route goes through cloudflared, so its replicas must be kept on
+# separate nodes by a rule, not a preference: a preference let both settle on one
+# worker after a drain, where one node failure takes every route down. The
+# rollout must not surge, or with two workers the new pod has nowhere to go, and
+# a PodDisruptionBudget must stop a drain taking both at once.
+cloudflared=$(awk '
+  /^# Source: / { in_cloudflared = ($0 == "# Source: home-lab-platform/templates/cloudflared.yaml") }
+  in_cloudflared
+' "$output_file")
+if ! grep -q 'requiredDuringSchedulingIgnoredDuringExecution:' <<<"$cloudflared" ||
+  grep -q 'preferredDuringSchedulingIgnoredDuringExecution:' <<<"$cloudflared"; then
+  printf 'cloudflared replicas must be kept apart by required pod anti-affinity\n' >&2
+  exit 1
+fi
+if ! grep -q 'maxSurge: 0' <<<"$cloudflared"; then
+  printf 'cloudflared must roll out without surging\n' >&2
+  exit 1
+fi
+if ! grep -q '^kind: PodDisruptionBudget$' <<<"$cloudflared"; then
+  printf 'cloudflared must have a PodDisruptionBudget\n' >&2
+  exit 1
+fi
+
 printf 'Platform chart validation passed.\n'

@@ -9,6 +9,13 @@ metadata:
     {{- include "home-lab-platform.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.platform.cloudflared.replicas }}
+  # One pod at a time. The replicas are pinned to separate nodes below, and with
+  # two workers a surge pod would have nowhere to go and stall the rollout.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: cloudflared
@@ -23,15 +30,18 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+      # Required, not preferred. A preference let both replicas land on one
+      # worker while the other was drained, and the scheduler never moves a
+      # running pod back, so they stayed there: one node failure would take the
+      # tunnel, and every public route, down. Required means a replica waits in
+      # Pending while its node is away and schedules the moment one returns.
       affinity:
         podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                topologyKey: kubernetes.io/hostname
-                labelSelector:
-                  matchLabels:
-                    app.kubernetes.io/name: cloudflared
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: cloudflared
       containers:
         - name: cloudflared
           image: {{ printf "%s:%s" .Values.platform.cloudflared.image.repository .Values.platform.cloudflared.image.tag | quote }}
@@ -71,4 +81,20 @@ spec:
               drop:
                 - ALL
             readOnlyRootFilesystem: true
+---
+# A drain must never take both connectors at once. With the replicas on separate
+# nodes it would not anyway; this holds when one of them is Pending.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudflared
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: cloudflared
+    {{- include "home-lab-platform.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
 {{- end }}
