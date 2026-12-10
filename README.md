@@ -60,7 +60,7 @@ terraform apply
 ```
 
 Terraform defines the Ubuntu VMs and cloud-init configuration. Ansible
-configures the operating systems and bootstraps kubeadm. The standalone Cilium
+configures the operating systems and bootstraps kubeadm. The standalone Calico
 release supplies cluster networking. The platform chart installs Traefik,
 cert-manager, NFS provisioning, and cloudflared.
 
@@ -103,7 +103,7 @@ storage devices, and router configuration in private operations notes.
 
 ### 2. Configure operator inputs
 
-Install Terraform `>= 1.10, < 2.0`, Ansible Core, Helm, the Cilium CLI, `jq`,
+Install Terraform `>= 1.10, < 2.0`, Ansible Core, Helm, `jq`,
 and OpenSSH on the laptop. Confirm public-key SSH access to the libvirt host.
 
 Create the ignored Terraform values:
@@ -203,16 +203,22 @@ Run the same playbook a second time. It must not reinitialize the control plane
 or rejoin workers. See the [Ansible guide](ansible/README.md) for its security
 invariants and recovery boundary.
 
-### 6. Install Cilium and validate the cluster
+### 6. Install Calico and validate the cluster
 
 ```bash
 export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
 
-helm upgrade --install cilium oci://quay.io/cilium/charts/cilium \
-  --version 1.20.4 \
-  --namespace kube-system \
-  --values helm-values/cilium.yaml \
+helm repo add projectcalico https://docs.tigera.io/calico/charts --force-update
+helm template calico-crds projectcalico/crd.projectcalico.org.v1 \
+  --version v3.33.1 | kubectl apply --server-side -f -
+helm upgrade --install calico projectcalico/tigera-operator \
+  --version v3.33.1 \
+  --namespace tigera-operator \
+  --create-namespace \
+  --values helm-values/calico.yaml \
   --wait
+kubectl wait --for=create tigerastatus/calico --timeout=5m
+kubectl wait --for=condition=Available tigerastatus --all --timeout=5m
 
 ./scripts/validate-cluster.sh
 ```
@@ -222,8 +228,12 @@ the pinned client and make this kubeconfig the default on the physical
 virtualization host as well, follow the optional
 [server kubectl guide](docs/server-kubectl.md).
 
-The validation requires three Ready v1.36.6 nodes, waits for Cilium, runs its
-connectivity test, and proves a test Secret is stored in etcd through the
+A cluster built while this step installed Cilium moves over with the
+[Cilium to Calico migration runbook](docs/cni-migration-cilium-to-calico.md).
+
+The validation requires three Ready v1.36.6 nodes, waits for Calico, proves
+pod-to-pod, Service, outgoing, and NetworkPolicy traffic with
+`scripts/check-pod-network.sh`, and proves a test Secret is stored in etcd through the
 `secretbox` encryption envelope without plaintext.
 
 ### 7. Create platform credentials
@@ -310,7 +320,7 @@ kubectl get nodes -o wide
 kubectl get pods -A
 kubectl get gateway,httproute -A
 kubectl get storageclass,pv,pvc -A
-cilium status --wait
+kubectl get tigerastatus
 ```
 
 Confirm that:

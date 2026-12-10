@@ -5,7 +5,7 @@ cluster. It pins Kubernetes v1.36.6 (`1.36.6-1.1` Debian packages), configures
 containerd with systemd cgroups, initializes one control plane with encrypted
 Secrets at rest, and joins two workers using short-lived tokens.
 
-Ansible does not install Cilium. The operational boundary remains:
+Ansible does not install Calico. The operational boundary remains:
 
 ```text
 terraform apply
@@ -35,7 +35,7 @@ the backup somewhere independent of the control-plane VM before initialization.
 
 ## Prerequisites
 
-On the operator laptop, install Terraform, Ansible Core, Helm, the Cilium CLI,
+On the operator laptop, install Terraform, Ansible Core, Helm,
 `jq`, and OpenSSH. Terraform must already have applied the VM stack, and all
 three VMs must be reachable at their router-reserved addresses.
 
@@ -118,19 +118,29 @@ certificate, and the fetched kubeconfig is directly usable from the LAN.
 The playbook fetches the administrator kubeconfig to the ignored
 `ansible/artifacts/admin.conf` file.
 
-## 4. Install Cilium from its upstream OCI chart
+## 4. Install Calico from its upstream chart
 
-Cilium is pinned to v1.20.4. kube-proxy stays enabled. Cluster-pool IPAM is
-explicitly restricted to `10.244.0.0/16`; this avoids Cilium's conflicting
-`10.0.0.0/8` default. From the repository root:
+Calico is pinned to v3.33.1 through the Tigera operator chart. kube-proxy stays
+enabled and keeps Services. Pods use a VXLAN overlay with BGP off, inside an IP
+pool explicitly set to `10.244.0.0/16` to match the kubeadm pod CIDR. Goldmane
+and Whisker are turned off. The aggregated API server stays on because the
+operator's tiers controller needs it. Since Calico v3.32 the CRDs ship in their
+own chart, applied server-side before the operator because some exceed the
+client-side apply size limit. From the repository root:
 
 ```bash
 export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
-helm upgrade --install cilium oci://quay.io/cilium/charts/cilium \
-  --version 1.20.4 \
-  --namespace kube-system \
-  --values helm-values/cilium.yaml \
+helm repo add projectcalico https://docs.tigera.io/calico/charts --force-update
+helm template calico-crds projectcalico/crd.projectcalico.org.v1 \
+  --version v3.33.1 | kubectl apply --server-side -f -
+helm upgrade --install calico projectcalico/tigera-operator \
+  --version v3.33.1 \
+  --namespace tigera-operator \
+  --create-namespace \
+  --values helm-values/calico.yaml \
   --wait
+kubectl wait --for=create tigerastatus/calico --timeout=5m
+kubectl wait --for=condition=Available tigerastatus --all --timeout=5m
 ```
 
 ## 5. Prove rerun safety and validate
@@ -146,23 +156,24 @@ export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
 ./scripts/validate-cluster.sh
 ```
 
-The script requires exactly three Ready nodes on v1.36.6, waits for Cilium,
-runs the Cilium connectivity test, creates a temporary Secret, and checks its
+The script requires exactly three Ready nodes on v1.36.6, waits for Calico,
+runs `scripts/check-pod-network.sh` (pod-to-pod across every node pair, a
+Service by DNS name, outgoing NAT, and a default-deny NetworkPolicy), creates a temporary Secret, and checks its
 raw etcd record. The record must use the `secretbox` envelope and must not
 contain the plaintext marker. The temporary Secret and local record are removed
 on exit.
 
 ## Helm boundary
 
-Use pinned upstream charts plus tracked, non-secret values for Cilium and later
+Use pinned upstream charts plus tracked, non-secret values for Calico and later
 platform components. Do not create charts for kubeadm, containerd, encryption
-configuration, namespaces, or wrappers around upstream Cilium. A custom chart
+configuration, namespaces, or wrappers around upstream Calico. A custom chart
 belongs here only when an application owned by this repository has a cohesive
 set of configurable Kubernetes resources. Secrets never belong in Helm values
 or Git.
 
-Cilium remains a standalone bootstrap release because the cluster needs a CNI
-before other services can run. After Cilium validates, install the platform
+Calico remains a standalone bootstrap release because the cluster needs a CNI
+before other services can run. After Calico validates, install the platform
 umbrella chart described in [the platform guide](../charts/platform/README.md).
 Its Traefik routing
 contract is Kubernetes Gateway API, not `Ingress` or Traefik-specific routes.

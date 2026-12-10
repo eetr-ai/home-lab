@@ -1,0 +1,29 @@
+---
+# Pinned chart: projectcalico/tigera-operator --version v3.33.1
+# (repository https://docs.tigera.io/calico/charts)
+#
+# Plain VXLAN overlay over the existing pod CIDR, with kube-proxy left in
+# charge of Services. No BGP: the nodes share one L2 segment and nothing
+# outside the cluster needs to route to pod addresses.
+installation:
+  cni:
+    type: Calico
+  calicoNetwork:
+    bgp: Disabled
+    ipPools:
+      - name: default-ipv4-ippool
+        cidr: 10.244.0.0/16
+        blockSize: 26
+        encapsulation: VXLAN
+        natOutgoing: Enabled
+        nodeSelector: all()
+
+# The aggregated projectcalico.org API server stays on: the operator's tiers
+# controller needs it, and without it TigeraStatus never reports Available.
+# The flow aggregator and its UI are not used.
+apiServer:
+  enabled: true
+goldmane:
+  enabled: false
+whisker:
+  enabled: false
