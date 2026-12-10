@@ -1,25 +1,11 @@
-import type { ClusterVersions, ComponentVersion, NodeVersions } from "@/lib/api/types";
+import type { ClusterVersions, NodeVersions } from "@/lib/api/types";
 
-/** One line of the versions card: a component and the version it runs. */
+/** One piece of the cluster's own software and the version it runs. */
 export interface VersionEntry {
 	name: string;
 	version: string;
 	/** Where the cluster disagrees with itself, e.g. "7.0.0-44-generic on cp-1". */
 	note?: string;
-	/**
-	 * The full image reference, set only when another entry in the group shows
-	 * the same name and version from a different image — two digests behind one
-	 * tag, say — so the card does not hide the split.
-	 */
-	detail?: string;
-	/** A stable identity for rendering: the image, or the name for cluster lines. */
-	key: string;
-}
-
-/** A titled run of entries: the cluster itself, or one namespace. */
-export interface VersionGroup {
-	title: string;
-	entries: VersionEntry[];
 }
 
 /** One value a node-level field takes, and the nodes reporting it. */
@@ -64,7 +50,7 @@ function nodeEntry(
 ): VersionEntry {
 	const [common, ...others] = spreadAcross(nodes, field);
 	const note = others.map((other) => `${other.value} on ${other.nodes.join(", ")}`).join("; ");
-	return { name, key: name, version: common?.value ?? "unknown", ...(note ? { note } : {}) };
+	return { name, version: common?.value ?? "unknown", ...(note ? { note } : {}) };
 }
 
 /**
@@ -73,60 +59,31 @@ function nodeEntry(
  * The kubelet is compared against the API server rather than listed beside it,
  * because outside an upgrade they match and a second identical line is noise.
  */
-export function clusterGroup(versions: ClusterVersions): VersionGroup {
+export function clusterVersions(versions: ClusterVersions): VersionEntry[] {
 	const { kubernetes, nodes } = versions;
 	const behind = nodes.filter((node) => node.kubelet !== kubernetes);
 	const kubeletNote = behind.map((node) => `kubelet ${node.kubelet} on ${node.name}`).join("; ");
-	return {
-		title: "Cluster",
-		entries: [
-			{
-				name: "Kubernetes",
-				key: "Kubernetes",
-				version: kubernetes,
-				...(kubeletNote ? { note: kubeletNote } : {}),
-			},
-			nodeEntry("Container runtime", nodes, (node) => formatRuntime(node.containerRuntime)),
-			nodeEntry("Kernel", nodes, (node) => node.kernel),
-			nodeEntry("Operating system", nodes, (node) => node.os),
-		],
-	};
+	return [
+		{ name: "Kubernetes", version: kubernetes, ...(kubeletNote ? { note: kubeletNote } : {}) },
+		nodeEntry("Container runtime", nodes, (node) => formatRuntime(node.containerRuntime)),
+		nodeEntry("Kernel", nodes, (node) => node.kernel),
+		nodeEntry("Operating system", nodes, (node) => node.os),
+	];
 }
 
 /**
- * Components by namespace, one entry per image.
- *
- * The API reports an image once per workload that runs it, which is right for
- * the API and too much for a card: Calico's one image runs in four workloads.
- * Here it is one line. Identity is the full image reference, so two images that
- * share a tag but differ by digest stay two lines, each showing its reference.
- * Order is kept as the API sent it — namespace, then workload — so grouping is a
- * single pass.
+ * The cluster's versions as the Nodes tile wears them: Kubernetes in the corner,
+ * everything else — and any node that disagrees — in its tooltip. Warning when
+ * anything disagrees, which outside an upgrade nothing should.
  */
-export function componentGroups(components: ComponentVersion[]): VersionGroup[] {
-	const groups: VersionGroup[] = [];
-	const seen = new Set<string>();
-	for (const component of components) {
-		let group = groups.at(-1);
-		if (!group || group.title !== component.namespace) {
-			group = { title: component.namespace, entries: [] };
-			groups.push(group);
-		}
-		const key = `${component.namespace}\u0000${component.image}`;
-		if (seen.has(key)) continue;
-		seen.add(key);
-		group.entries.push({ name: component.name, version: component.version, key: component.image });
-	}
-	for (const group of groups) markCollisions(group.entries);
-	return groups;
-}
-
-/** Give each entry whose name and version another entry shares its full reference. */
-function markCollisions(entries: VersionEntry[]): void {
-	const counts = new Map<string, number>();
-	const label = (entry: VersionEntry) => `${entry.name}\u0000${entry.version}`;
-	for (const entry of entries) counts.set(label(entry), (counts.get(label(entry)) ?? 0) + 1);
-	for (const entry of entries) {
-		if ((counts.get(label(entry)) ?? 0) > 1) entry.detail = entry.key;
-	}
+export function nodesBadge(versions: ClusterVersions): { version: string; title: string; skewed: boolean } {
+	const [kubernetes, ...rest] = clusterVersions(versions);
+	const lines = [kubernetes, ...rest].map(
+		(entry) => `${entry.name}: ${entry.version}${entry.note ? ` (${entry.note})` : ""}`,
+	);
+	return {
+		version: kubernetes.version,
+		title: lines.join("\n"),
+		skewed: [kubernetes, ...rest].some((entry) => entry.note),
+	};
 }

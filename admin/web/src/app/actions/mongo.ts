@@ -9,6 +9,7 @@ import type {
 	CreateMongoDatabase,
 	CreateMongoUser,
 	MongoCollection,
+	DatabaseServer,
 	MongoDatabase,
 	MongoUser,
 	FindRequest,
@@ -19,6 +20,10 @@ import type {
 /** The MongoDB section's actions. See postgres.ts for why the whole section
  *  revalidates rather than one page. */
 const SECTION = "/mongo";
+
+export async function readServer(): Promise<ActionResult<DatabaseServer>> {
+	return withRead(() => mongo.readServer());
+}
 
 export async function listDatabases(): Promise<ActionResult<MongoDatabase[]>> {
 	return withRead(() => mongo.listDatabases());

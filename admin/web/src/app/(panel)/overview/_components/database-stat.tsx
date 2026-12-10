@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ActionResult } from "@/lib/api/result";
+import type { DatabaseServer } from "@/lib/api/types";
 import { formatBytes } from "@/lib/format/bytes";
 import { plural } from "./plural";
 import { Stat } from "../../_components/stat";
@@ -21,13 +22,21 @@ export function DatabaseStat<T extends Sized>({
 	label,
 	icon,
 	result,
+	server,
+	href,
 }: {
 	label: string;
 	icon: LucideIcon;
 	result: ActionResult<T[]>;
+	/** The server's version, for the corner. A failed read costs only the badge. */
+	server: ActionResult<DatabaseServer>;
+	href: string;
 }) {
+	const badge = server.ok && server.data.version ? server.data.version : undefined;
 	if (!result.ok) {
-		return <Stat icon={icon} label={label} value="—" detail={result.error} tone="danger" />;
+		return (
+			<Stat icon={icon} label={label} value="—" detail={result.error} tone="danger" badge={badge} href={href} />
+		);
 	}
 
 	const databases = result.data;
@@ -41,6 +50,8 @@ export function DatabaseStat<T extends Sized>({
 		<Stat
 			icon={icon}
 			label={label}
+			badge={badge}
+			href={href}
 			value={formatBytes(total)}
 			detail={
 				unreadable > 0

@@ -5,6 +5,7 @@ import type {
 	CreateMongoDatabase,
 	CreateMongoUser,
 	MongoCollection,
+	DatabaseServer,
 	MongoDatabase,
 	MongoUser,
 	FindRequest,
@@ -18,6 +19,10 @@ import type {
  * Note that creating a database takes a collection name: MongoDB has no standalone
  * create-database, and one with nothing in it does not persist.
  */
+
+export function readServer(): Promise<ActionResult<DatabaseServer>> {
+	return call<DatabaseServer>("GET", "/api/mongo/server");
+}
 
 export function listDatabases(): Promise<ActionResult<MongoDatabase[]>> {
 	return call<MongoDatabase[]>("GET", "/api/mongo/databases");

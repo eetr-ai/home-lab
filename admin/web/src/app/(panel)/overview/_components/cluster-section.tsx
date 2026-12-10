@@ -2,7 +2,8 @@ import { Activity, Boxes, Container, Cpu, HardDrive, Layers, MemoryStick, Server
 import { SectionCard } from "@/components/ui/card";
 import { formatBytes } from "@/lib/format/bytes";
 import { formatCores } from "@/lib/format/resources";
-import type { ClusterSummary, PodSummary } from "@/lib/api/types";
+import type { ClusterSummary, ClusterVersions, PodSummary } from "@/lib/api/types";
+import { nodesBadge } from "@/lib/kube/versions";
 import { plural } from "./plural";
 import { Meter } from "../../_components/meter";
 import { Stat } from "../../_components/stat";
@@ -15,9 +16,21 @@ function podDetail(pods: PodSummary): string {
 	return notes.length > 0 ? notes.join(", ") : "none pending or failed";
 }
 
-/** The headline counts: what exists, and how much of it is healthy. */
-function Counts({ summary }: { summary: ClusterSummary }) {
+/**
+ * The headline counts: what exists, and how much of it is healthy.
+ *
+ * The Kubernetes version rides in the Nodes tile's corner. `versions` is null
+ * when it could not be read, which costs the badge and nothing else.
+ */
+export function ClusterCounts({
+	summary,
+	versions,
+}: {
+	summary: ClusterSummary;
+	versions: ClusterVersions | null;
+}) {
 	const { nodes, pods, workloads, storage } = summary;
+	const badge = versions ? nodesBadge(versions) : null;
 	return (
 		<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 			<Stat
@@ -26,6 +39,10 @@ function Counts({ summary }: { summary: ClusterSummary }) {
 				value={`${nodes.ready}/${nodes.total}`}
 				detail={nodes.pressure > 0 ? `${plural(nodes.pressure, "node")} under pressure` : "no pressure reported"}
 				tone={nodes.ready < nodes.total || nodes.pressure > 0 ? "danger" : "normal"}
+				badge={badge?.version}
+				badgeTitle={badge?.title}
+				badgeTone={badge?.skewed ? "warning" : "normal"}
+				href="/kubernetes/nodes"
 			/>
 			<Stat
 				icon={Boxes}
@@ -37,6 +54,7 @@ function Counts({ summary }: { summary: ClusterSummary }) {
 						: "all at desired replicas"
 				}
 				tone={workloads.degraded > 0 ? "warning" : "normal"}
+				href="/kubernetes/workloads"
 			/>
 			<Stat
 				icon={Container}
@@ -44,12 +62,14 @@ function Counts({ summary }: { summary: ClusterSummary }) {
 				value={`${pods.running}/${pods.total}`}
 				detail={podDetail(pods)}
 				tone={pods.failed > 0 ? "danger" : "normal"}
+				href="/kubernetes/pods"
 			/>
 			<Stat
 				icon={Layers}
 				label="Namespaces"
 				value={summary.namespaces}
 				detail={plural(storage.claims, "volume claim")}
+				href="/kubernetes/namespaces"
 			/>
 		</div>
 	);
@@ -63,7 +83,7 @@ function Counts({ summary }: { summary: ClusterSummary }) {
  * all, and because they are what decides whether the next workload schedules.
  * Usage answers a different question: whether what was reserved is being used.
  */
-function Capacity({ summary }: { summary: ClusterSummary }) {
+export function ClusterCapacity({ summary }: { summary: ClusterSummary }) {
 	const { nodes } = summary;
 	return (
 		<div className="grid gap-6 lg:grid-cols-2">
@@ -114,7 +134,7 @@ function Capacity({ summary }: { summary: ClusterSummary }) {
 }
 
 /** The totals worth a number rather than a bar. */
-function Totals({ summary }: { summary: ClusterSummary }) {
+export function ClusterTotals({ summary }: { summary: ClusterSummary }) {
 	const { nodes, pods, storage } = summary;
 	return (
 		<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -128,18 +148,21 @@ function Totals({ summary }: { summary: ClusterSummary }) {
 						: `across ${plural(storage.claims, "bound claim")}`
 				}
 				tone={storage.unbound > 0 ? "warning" : "normal"}
+				href="/kubernetes/storage"
 			/>
 			<Stat
 				icon={Cpu}
 				label="CPU allocatable"
 				value={formatCores(nodes.allocatable.cpuMillis)}
 				detail={`${formatCores(nodes.requested.cpuMillis)} reserved`}
+				href="/kubernetes/nodes"
 			/>
 			<Stat
 				icon={MemoryStick}
 				label="Memory allocatable"
 				value={formatBytes(nodes.allocatable.memoryBytes)}
 				detail={`${formatBytes(nodes.requested.memoryBytes)} reserved`}
+				href="/kubernetes/nodes"
 			/>
 			<Stat
 				icon={Activity}
@@ -147,18 +170,8 @@ function Totals({ summary }: { summary: ClusterSummary }) {
 				value={pods.restarts}
 				detail="total, since each pod last started"
 				tone={pods.restarts > 0 ? "warning" : "normal"}
+				href="/kubernetes/pods"
 			/>
 		</div>
-	);
-}
-
-/** Everything the cluster contributes to the dashboard. */
-export function ClusterSection({ summary }: { summary: ClusterSummary }) {
-	return (
-		<>
-			<Counts summary={summary} />
-			<Capacity summary={summary} />
-			<Totals summary={summary} />
-		</>
 	);
 }

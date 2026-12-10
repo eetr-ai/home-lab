@@ -11,6 +11,7 @@ import type {
 	ExecuteResult,
 	CreatePostgresDatabase,
 	CreatePostgresRole,
+	DatabaseServer,
 	PostgresDatabase,
 	PostgresExtension,
 	PostgresRelation,
@@ -33,6 +34,10 @@ import type {
  * leave a sibling tab stale.
  */
 const SECTION = "/postgres";
+
+export async function readServer(): Promise<ActionResult<DatabaseServer>> {
+	return withRead(() => postgres.readServer());
+}
 
 export async function listDatabases(): Promise<ActionResult<PostgresDatabase[]>> {
 	return withRead(() => postgres.listDatabases());
