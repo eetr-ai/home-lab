@@ -26,8 +26,19 @@
 #
 # octo v0.8.8. To move it, read the new digest from Docker Hub and replace both:
 #   docker buildx imagetools inspect juancavallotti/octo-runtime:<version>
+#
+# Where it is pulled from is a separate argument. Locally it is Docker Hub. Cloud
+# Build passes the lab's Artifact Registry copy instead, because it reaches Docker
+# Hub through mirror.gcr.io, which forwards a personal image anonymously from
+# addresses shared with every other Google Cloud customer, and that quota answers
+# 429 often enough to fail releases. So moving the digest means copying it there
+# too, before tagging; the copy keeps the digest, so the pin above still holds:
+#   docker buildx imagetools create \
+#     --tag <image-base>/octo-runtime:<version> \
+#     juancavallotti/octo-runtime@<digest>
+ARG OCTO_IMAGE=juancavallotti/octo-runtime
 ARG OCTO_DIGEST=sha256:42df97d040ee8af0c3f96c63c5f3c5f1f7ea0c10a6a53af82bc6cc04a8d16f55
-FROM juancavallotti/octo-runtime@${OCTO_DIGEST} AS octo
+FROM ${OCTO_IMAGE}@${OCTO_DIGEST} AS octo
 
 FROM alpine:3.22
 
