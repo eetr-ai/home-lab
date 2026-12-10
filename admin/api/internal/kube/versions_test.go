@@ -117,3 +117,20 @@ func TestAssembleVersionsReportsEmptyListsNotNull(t *testing.T) {
 		t.Errorf("assembleVersions returned a nil list: %+v", got)
 	}
 }
+
+func TestAssembleVersionsKeepsWorkloadsOfDifferentKindsApart(t *testing.T) {
+	// A Deployment and a StatefulSet may share a name and an image in one
+	// namespace. They are two workloads, and both must be reported.
+	workloads := []Workload{
+		{Kind: "Deployment", Name: "cache", Namespace: "apps", Images: []string{"redis:8"}},
+		{Kind: "StatefulSet", Name: "cache", Namespace: "apps", Images: []string{"redis:8"}},
+	}
+	got := assembleVersions("v1.37.4", []NodeVersions{}, nil, workloads)
+	kinds := []string{}
+	for _, c := range got.Components {
+		kinds = append(kinds, c.Kind)
+	}
+	if !reflect.DeepEqual(kinds, []string{"Deployment", "StatefulSet"}) {
+		t.Errorf("kinds = %v, want both workloads reported", kinds)
+	}
+}

@@ -109,12 +109,14 @@ func assembleVersions(
 ) Versions {
 	sort.Slice(nodes, func(a, b int) bool { return nodes[a].Name < nodes[b].Name })
 
-	seen := map[[3]string]bool{}
+	// Kind is part of the key: a Deployment and a StatefulSet may share a name in
+	// one namespace, and they are two workloads.
+	seen := map[[4]string]bool{}
 	components := []ComponentVersion{}
 	for _, source := range [][]Workload{controlPlane, workloads} {
 		for _, workload := range source {
 			for _, image := range workload.Images {
-				key := [3]string{workload.Namespace, workload.Name, image}
+				key := [4]string{workload.Namespace, workload.Kind, workload.Name, image}
 				if seen[key] {
 					continue
 				}
