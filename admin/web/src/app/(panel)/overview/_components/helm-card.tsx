@@ -60,7 +60,7 @@ function Releases({
 	deployments: HelmDeploymentSummary[] | null;
 }) {
 	const rows = releaseRows(releases, deployments);
-	const summary = summarizeReleases(rows, notInstalledCount(releases, deployments));
+	const summary = summarizeReleases(rows, notInstalledCount(deployments));
 	return (
 		<>
 			<p className={`mb-3 text-sm ${SUMMARY_TONE[summary.tone]}`}>{summary.text}</p>

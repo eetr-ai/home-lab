@@ -66,18 +66,17 @@ export function releaseRows(
 }
 
 /**
- * Declarations with no live release behind them — declared and never installed,
- * or uninstalled by hand since. They have no row of their own, so the summary
- * line is where they show.
+ * Declarations the API confirmed have no live release — declared and never
+ * installed, or uninstalled by hand since. They have no row of their own, so the
+ * summary line is where they show.
+ *
+ * Taken from each declaration's own state rather than inferred from the release
+ * list: that list skips a namespace it could not read, and absence from an
+ * incomplete list is not absence from the cluster. `unknown` is not counted
+ * either — unreadable is not missing.
  */
-export function notInstalledCount(
-	releases: HelmRelease[],
-	deployments: HelmDeploymentSummary[] | null,
-): number {
-	const live = new Set(releases.map((release) => key(release.namespace, release.name)));
-	return (deployments ?? []).filter(
-		(deployment) => !live.has(key(deployment.namespace, deployment.releaseName)),
-	).length;
+export function notInstalledCount(deployments: HelmDeploymentSummary[] | null): number {
+	return (deployments ?? []).filter((deployment) => deployment.state === "not-installed").length;
 }
 
 function count(n: number, one: string, many = `${one}s`): string {

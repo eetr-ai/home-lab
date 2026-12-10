@@ -78,6 +78,10 @@ export function LogPanel({
 		if (node) setHost(node.closest("main"));
 	}, []);
 	const pinnedRef = useRef(true);
+	// Detaches an in-flight resize when the panel unmounts — Escape mid-drag —
+	// without saving the unfinished height the operator never saw settle.
+	const stopResize = useRef<(() => void) | null>(null);
+	useEffect(() => () => stopResize.current?.(), []);
 
 	const { lines, status, error, clear } = useLogStream({
 		namespace,
@@ -131,10 +135,14 @@ export function LogPanel({
 		// gesture, or a pointer that leaves the browser, never produces an up. The
 		// move listener would then stay attached for the life of the panel and the
 		// height would keep following a pointer with no button held.
-		const onEnd = () => {
+		const detach = () => {
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onEnd);
 			window.removeEventListener("pointercancel", onEnd);
+			stopResize.current = null;
+		};
+		const onEnd = () => {
+			detach();
 			writePanelHeight(latest);
 			// Hand control back to the store, which now holds the same number.
 			setDraggedHeight(null);
@@ -142,6 +150,7 @@ export function LogPanel({
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onEnd);
 		window.addEventListener("pointercancel", onEnd);
+		stopResize.current = detach;
 	}
 
 	const panel = (

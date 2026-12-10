@@ -72,17 +72,24 @@ describe("releaseRows", () => {
 });
 
 describe("notInstalledCount", () => {
-	it("counts declarations with no live release of the same namespace and name", () => {
+	it("counts only declarations the API confirmed are not installed", () => {
 		expect(
-			notInstalledCount(
-				[release("a", "web")],
-				[declared("a", "web", "in-sync"), declared("b", "web", "not-installed"), declared("a", "api", "unknown")],
-			),
+			notInstalledCount([
+				declared("a", "web", "in-sync"),
+				declared("b", "web", "not-installed"),
+				declared("a", "api", "unknown"),
+				declared("c", "db", "not-installed"),
+			]),
 		).toBe(2);
 	});
 
+	it("does not infer absence from a release list that left a namespace out", () => {
+		// The declaration is in sync, so it is installed, whatever the list says.
+		expect(notInstalledCount([declared("unreadable", "web", "in-sync")])).toBe(0);
+	});
+
 	it("is zero when the declarations could not be read", () => {
-		expect(notInstalledCount([release("a", "web")], null)).toBe(0);
+		expect(notInstalledCount(null)).toBe(0);
 	});
 });
 

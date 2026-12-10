@@ -41,7 +41,9 @@ function detail(summary: TunnelSummary, status: TunnelStatus): string {
  *
  * The verdict is the figure, because it is what someone opening the dashboard
  * after a site went dark wants. Which connector is the problem is one click away
- * on the cloudflared workload, where its pods, events and logs already are.
+ * on the pods of the tunnel's namespace. Not a named workload: connectors are
+ * found by a configurable label selector, and the status does not say which
+ * workload owns them, so a fixed Deployment name could lead nowhere.
  */
 export function TunnelCard({ status }: { status: TunnelStatus }) {
 	const summary = summarizeTunnel(status);
@@ -56,7 +58,7 @@ export function TunnelCard({ status }: { status: TunnelStatus }) {
 			badge={version ? `cloudflared ${version.version}` : undefined}
 			badgeTitle={version?.note}
 			badgeTone={version?.note ? "warning" : "normal"}
-			href={`/kubernetes/workloads/Deployment/cloudflared?namespace=${encodeURIComponent(status.namespace)}`}
+			href={`/kubernetes/pods?namespace=${encodeURIComponent(status.namespace)}`}
 		/>
 	);
 }
