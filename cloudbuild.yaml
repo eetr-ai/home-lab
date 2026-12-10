@@ -150,7 +150,11 @@ steps:
         # The module directory is the context. It holds the definition and the
         # skills, which are copied into the image beside the runtime binary — so the
         # image tag names the prompt and the tool set as well as the runtime.
+        # The runtime comes from our own registry, not Docker Hub: the pull would
+        # otherwise go through mirror.gcr.io's shared anonymous quota, which 429s.
+        # The Dockerfile says how the copy is made.
         docker build \
+          --build-arg "OCTO_IMAGE=${_IMAGE_BASE}/octo-runtime" \
           --tag "${_IMAGE_BASE}/admin-agent:$${version}" \
           --file admin/agent/Dockerfile \
           admin/agent
