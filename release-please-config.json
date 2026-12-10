@@ -1,7 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "separate-pull-requests": false,
+  "separate-pull-requests": true,
   "include-component-in-tag": true,
+  "bootstrap-sha": "f12938b099a6fdb887c4f781b650563c566e6680",
   "packages": {
     "admin": {
       "release-type": "simple",
@@ -10,6 +11,16 @@
       "package-name": "home-lab admin panel",
       "extra-files": [
         "charts/admin/Chart.yaml"
+      ]
+    },
+    ".": {
+      "release-type": "simple",
+      "component": "lab",
+      "changelog-path": "CHANGELOG.md",
+      "package-name": "home-lab",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "admin"
       ]
     }
   }
