@@ -1,0 +1,5 @@
+---
+# The annotation that marks a node this role cordoned, so it uncordons only
+# those. The key appears verbatim in the readiness check's jsonpath in
+# tasks/main.yml (with its dot escaped); change both together.
+node_upgrade_cordon_annotation: home-lab.example/upgrade-cordon

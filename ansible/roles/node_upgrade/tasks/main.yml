@@ -1,8 +1,17 @@
 ---
 # Upgrades one node to the pinned Kubernetes version, in the order kubeadm
 # requires: kubeadm first, then the control-plane or node upgrade, then drain,
-# kubelet and kubectl, restart, uncordon. A node already at the pin is skipped,
-# so a rerun after a partial failure only touches what is left.
+# kubelet and kubectl, restart, uncordon.
+#
+# Only the installation work is skipped for a node whose packages are already at
+# the pin. Finishing the node — restarting a kubelet still on the old version,
+# waiting for Ready at the new one, and uncordoning — runs every time, so a run
+# that died between installing the kubelet and the node coming back is completed
+# by the next one rather than skipped and declared done.
+#
+# The role only uncordons what it cordoned. It marks a node it drains with
+# node_upgrade_cordon_annotation, and leaves a node an operator had already
+# cordoned for maintenance exactly as it was.
 
 - name: Read the installed kubelet version
   ansible.builtin.command:
@@ -101,6 +110,36 @@
       changed_when: true
       when: inventory_hostname not in groups['control_plane']
 
+    - name: Read whether the node is already cordoned
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - node
+          - "{{ inventory_hostname }}"
+          - -o
+          - jsonpath={.spec.unschedulable}
+      delegate_to: "{{ groups['control_plane'][0] }}"
+      register: node_upgrade_unschedulable
+      changed_when: false
+
+    # Only a node that was schedulable becomes the upgrade's to uncordon. One an
+    # operator cordoned stays cordoned when the upgrade is done.
+    - name: Mark the cordon as the upgrade's own
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - annotate
+          - --overwrite
+          - node
+          - "{{ inventory_hostname }}"
+          - "{{ node_upgrade_cordon_annotation }}=true"
+      delegate_to: "{{ groups['control_plane'][0] }}"
+      changed_when: true
+      when: node_upgrade_unschedulable.stdout != "true"
+
     - name: Drain the node
       ansible.builtin.command:
         argv:
@@ -131,48 +170,55 @@
         - kubectl
         - kubelet
 
-    - name: Restart the kubelet on the new version
-      ansible.builtin.systemd_service:
-        name: kubelet
-        state: restarted
-        daemon_reload: true
+# Finishing the node, whatever the block above did or skipped.
 
-    - name: Wait for the node to report the new version and Ready
-      ansible.builtin.command:
-        argv:
-          - kubectl
-          - --kubeconfig=/etc/kubernetes/admin.conf
-          - get
-          - node
-          - "{{ inventory_hostname }}"
-          - -o
-          - >-
-            jsonpath={.status.nodeInfo.kubeletVersion}
-            {.status.conditions[?(@.type=="Ready")].status}
-      delegate_to: "{{ groups['control_plane'][0] }}"
-      register: node_upgrade_status
-      until: node_upgrade_status.stdout == kubernetes_version ~ ' True'
-      retries: 30
-      delay: 10
-      changed_when: false
+- name: Read the version the node's kubelet reports
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - get
+      - node
+      - "{{ inventory_hostname }}"
+      - -o
+      - jsonpath={.status.nodeInfo.kubeletVersion}
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: node_upgrade_running_version
+  changed_when: false
 
-  always:
-    - name: Uncordon the node
-      ansible.builtin.command:
-        argv:
-          - kubectl
-          - --kubeconfig=/etc/kubernetes/admin.conf
-          - uncordon
-          - "{{ inventory_hostname }}"
-      delegate_to: "{{ groups['control_plane'][0] }}"
-      changed_when: true
+# A kubelet installed at the pin but still reporting the old version was never
+# restarted onto it, which is where an interrupted run leaves it.
+- name: Restart the kubelet on the new version
+  ansible.builtin.systemd_service:
+    name: kubelet
+    state: restarted
+    daemon_reload: true
+  when: node_upgrade_running_version.stdout != kubernetes_version
 
-# Again, unconditionally. The block above is skipped for a node whose kubelet is
-# already at the pin, and its `always` with it, so a run interrupted after the
-# kubelet install and before the uncordon would otherwise leave the node
-# cordoned on every rerun. Uncordoning a node that is not cordoned changes
-# nothing.
-- name: Make sure the node is schedulable
+- name: Wait for the node to report the new version and Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - get
+      - node
+      - "{{ inventory_hostname }}"
+      - -o
+      - >-
+        jsonpath={.status.nodeInfo.kubeletVersion}
+        {.status.conditions[?(@.type=="Ready")].status}
+        {.metadata.annotations.home-lab\.example/upgrade-cordon}
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: node_upgrade_status
+  until: node_upgrade_status.stdout.split()[:2] == [kubernetes_version, 'True']
+  retries: 30
+  delay: 10
+  changed_when: false
+
+# Only after the node is back at the new version and Ready, and only if this
+# role cordoned it. A node that never came back stays cordoned, which is what
+# keeps work off it; the next run finishes it.
+- name: Uncordon the node the upgrade cordoned
   ansible.builtin.command:
     argv:
       - kubectl
@@ -180,5 +226,18 @@
       - uncordon
       - "{{ inventory_hostname }}"
   delegate_to: "{{ groups['control_plane'][0] }}"
-  register: node_upgrade_uncordon
-  changed_when: "'already uncordoned' not in node_upgrade_uncordon.stdout"
+  changed_when: true
+  when: node_upgrade_status.stdout.split() | length > 2
+
+- name: Release the upgrade's mark on the node
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - annotate
+      - node
+      - "{{ inventory_hostname }}"
+      - "{{ node_upgrade_cordon_annotation }}-"
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  changed_when: true
+  when: node_upgrade_status.stdout.split() | length > 2
