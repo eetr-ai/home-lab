@@ -64,7 +64,11 @@
           - snapshot
           - save
           - "/var/lib/etcd/pre-upgrade-{{ kubernetes_version }}.db"
-      changed_when: true
+        # Never overwrite. A rerun after `kubeadm upgrade apply` succeeded and a
+        # later step failed would otherwise replace the pre-upgrade snapshot with
+        # post-upgrade state, losing the one a rollback needs. The path is on the
+        # control plane's disk: etcd mounts /var/lib/etcd from the host.
+        creates: "/var/lib/etcd/pre-upgrade-{{ kubernetes_version }}.db"
       when: inventory_hostname in groups['control_plane']
 
     - name: Check the control-plane upgrade plan
@@ -162,3 +166,19 @@
           - "{{ inventory_hostname }}"
       delegate_to: "{{ groups['control_plane'][0] }}"
       changed_when: true
+
+# Again, unconditionally. The block above is skipped for a node whose kubelet is
+# already at the pin, and its `always` with it, so a run interrupted after the
+# kubelet install and before the uncordon would otherwise leave the node
+# cordoned on every rerun. Uncordoning a node that is not cordoned changes
+# nothing.
+- name: Make sure the node is schedulable
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - uncordon
+      - "{{ inventory_hostname }}"
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: node_upgrade_uncordon
+  changed_when: "'already uncordoned' not in node_upgrade_uncordon.stdout"

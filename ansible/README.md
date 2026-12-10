@@ -184,10 +184,13 @@ Kubernetes moves one minor version at a time. Bump the three pins in
 `inventory/group_vars/all.yml` (`kubernetes_version`,
 `kubernetes_package_version`, `kubernetes_package_repository_minor`), along
 with `KUBE_VERSION` in the Taskfile, the kubeconform version in CI, and the
-expected version in `scripts/validate-cluster.sh`. Then:
+expected version in `scripts/validate-cluster.sh`. Then, from the repository
+root:
 
 ```bash
-ansible-playbook playbooks/upgrade.yml
+(cd ansible && ansible-playbook playbooks/upgrade.yml)
+export KUBECONFIG="$PWD/ansible/artifacts/admin.conf"
+./scripts/validate-cluster.sh
 ```
 
 The playbook snapshots etcd to `/var/lib/etcd/pre-upgrade-VERSION.db` on the
@@ -198,8 +201,9 @@ static pods restart; running workloads are not interrupted by that. A node
 already at the pin is skipped, so a rerun after a failure resumes. Check the
 target's release notes and the CNI's tested versions before bumping.
 
-Afterwards, run `./scripts/validate-cluster.sh`, and remove the etcd snapshot
-once the cluster has proven itself.
+Remove the etcd snapshot once the cluster has proven itself. The playbook never
+overwrites it: a rerun after a partial failure keeps the snapshot taken before
+the first attempt, which is the one a rollback needs.
 
 ## Rebuild and recovery
 
