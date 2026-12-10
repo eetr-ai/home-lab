@@ -2488,6 +2488,66 @@
                     }
                 },
                 "type": "object"
+            },
+            "tunnel.Connector": {
+                "properties": {
+                    "connections": {
+                        "description": "Connections is how many edge connections it holds; cloudflared opens four.",
+                        "type": "integer"
+                    },
+                    "errors": {
+                        "type": "integer"
+                    },
+                    "locations": {
+                        "description": "Locations are the Cloudflare data centres those connections reach, one per\nconnection, in connection order.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "node": {
+                        "type": "string"
+                    },
+                    "pod": {
+                        "type": "string"
+                    },
+                    "problem": {
+                        "description": "Problem says why the rest is empty when the connector could not be read:\na pod that is not running, or one that did not answer.",
+                        "type": "string"
+                    },
+                    "ready": {
+                        "description": "Ready is cloudflared's own answer: at least one connection to Cloudflare's\nedge is registered.",
+                        "type": "boolean"
+                    },
+                    "requests": {
+                        "description": "Requests and Errors count proxied requests since the connector started.",
+                        "type": "integer"
+                    },
+                    "version": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "tunnel.Status": {
+                "properties": {
+                    "connectors": {
+                        "items": {
+                            "$ref": "#/components/schemas/tunnel.Connector"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "namespace": {
+                        "description": "Namespace and Selector say where the connectors were looked for, so an\nempty list reads as \"none found there\" rather than as a mystery.",
+                        "type": "string"
+                    },
+                    "selector": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
             }
         },
         "securitySchemes": {
@@ -10131,6 +10191,52 @@
                 "summary": "Generate a credential",
                 "tags": [
                     "tools"
+                ]
+            }
+        },
+        "/api/tunnel": {
+            "get": {
+                "description": "Each cloudflared connector: whether it is ready, how many edge\nconnections it holds and which Cloudflare data centres they reach,\nand how many requests and errors it has proxied since it started.\n\nA connector that is not running or does not answer is still listed,\nwith problem saying why and the counts left at zero; only failing to\nlist the connectors at all fails the request.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/tunnel.Status"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Bad Gateway"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Read Cloudflare tunnel status",
+                "tags": [
+                    "tunnel"
                 ]
             }
         },

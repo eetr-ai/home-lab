@@ -26,6 +26,7 @@ internal/
   postgres/              databases, roles, and extensions
   mongo/                 databases, collections, and users
   kube/                  reading the cluster
+  tunnel/                the Cloudflare tunnel's connectors
 ```
 
 Each managed service is served only when configured, so a panel with no MongoDB
@@ -42,6 +43,19 @@ The cluster slice needs no connection string: in the cluster the pod's
 ServiceAccount is the credential, and off-cluster it falls back to a kubeconfig so
 the API can run on a laptop against the same cluster — with that operator's
 permissions rather than the panel's. It is read-only either way.
+
+The tunnel slice is served with the cluster slice and reads through the same
+credential. It finds the cloudflared pods by label and reads each one's metrics
+listener over the pod network rather than through the API server's pod proxy,
+which would need a `pods/proxy` grant reaching every pod in that namespace. A
+NetworkPolicy that stopped the panel reaching the connectors shows as "metrics
+did not answer" on each of them. Where to look is configurable:
+
+| Variable | Default |
+| --- | --- |
+| `ADMIN_TUNNEL_NAMESPACE` | `platform-system` |
+| `ADMIN_TUNNEL_SELECTOR` | `app.kubernetes.io/name=cloudflared` |
+| `ADMIN_TUNNEL_METRICS_PORT` | `2000` |
 
 ## Authentication
 

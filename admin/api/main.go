@@ -25,6 +25,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/client-go/kubernetes"
 
 	"github.com/eetr-ai/home-lab/admin/api/internal/auth"
 	"github.com/eetr-ai/home-lab/admin/api/internal/backup"
@@ -39,6 +40,7 @@ import (
 	"github.com/eetr-ai/home-lab/admin/api/internal/postgres"
 	"github.com/eetr-ai/home-lab/admin/api/internal/redis"
 	"github.com/eetr-ai/home-lab/admin/api/internal/secretgen"
+	"github.com/eetr-ai/home-lab/admin/api/internal/tunnel"
 )
 
 const (
@@ -312,7 +314,33 @@ func registerKubernetes(mux *stdhttp.ServeMux, policy nspolicy.Policy,
 	}
 	kube.NewHandler(service).Register(mux)
 	logger.Info("serving the Kubernetes endpoints")
+
+	registerTunnel(mux, clientset, logger)
 	return nil
+}
+
+// registerTunnel wires the Cloudflare tunnel's status, with the cluster slice
+// because it reads through the same client.
+//
+// The defaults are where the platform chart puts cloudflared. Each can be
+// overridden for a lab that runs it elsewhere; a lab with no tunnel at all gets
+// an empty list, which is the honest answer.
+func registerTunnel(mux *stdhttp.ServeMux, client kubernetes.Interface, logger *slog.Logger) {
+	namespace := envOr("ADMIN_TUNNEL_NAMESPACE", "platform-system")
+	selector := envOr("ADMIN_TUNNEL_SELECTOR", "app.kubernetes.io/name=cloudflared")
+	port := envOr("ADMIN_TUNNEL_METRICS_PORT", "2000")
+	repo := tunnel.NewRepository(client, namespace, selector, port)
+	tunnel.NewHandler(tunnel.NewService(repo)).Register(mux)
+	logger.Info("serving the tunnel status", slog.String("namespace", namespace),
+		slog.String("selector", selector))
+}
+
+// envOr returns the variable's value, or fallback when it is unset or empty.
+func envOr(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
 }
 
 // registerHelm wires the Helm slice unless it is switched off.
