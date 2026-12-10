@@ -19,7 +19,9 @@ import { useLogStream, type LogStatus } from "./use-log-stream";
  * collapsible sidebar and the agent drawer without measuring either. `mt-auto`
  * pins it down on a short page, and because it still takes its space in the flow
  * the last rows of the list can be scrolled out from under it. The negative
- * margins cancel the page padding so it meets the column's edges.
+ * margins cancel the page padding so it meets the column's edges, and
+ * `order-last` keeps it last even if React later inserts a sibling after the
+ * portal's node.
  *
  * Ported from octo's PodLogPanel, which had already worked out the parts that are
  * easy to get wrong: the abort-on-unmount that tears the stream down all the way
@@ -146,7 +148,7 @@ export function LogPanel({
 		<section
 			style={{ height }}
 			aria-label={`Log of ${pod}`}
-			className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-auto flex shrink-0 flex-col rounded-t-card border-t border-border bg-surface-sunken shadow-xl animate-in slide-in-from-bottom duration-200"
+			className="sticky bottom-0 z-20 order-last -mx-6 -mb-6 mt-auto flex shrink-0 flex-col rounded-t-card border-t border-border bg-surface-sunken shadow-xl animate-in slide-in-from-bottom duration-200"
 		>
 			<div
 				role="separator"
