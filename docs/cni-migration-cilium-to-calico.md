@@ -55,24 +55,18 @@ a time, workers first:
 
 ```bash
 for node in $(kubectl get nodes -o name | sort -r | cut -d/ -f2); do
-  boot_id=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}')
-  kubectl debug "node/$node" --profile=sysadmin --image=busybox:1.37.0 -- \
-    chroot /host sh -c \
-    'rm -f /etc/cni/net.d/*cilium* /opt/cni/bin/cilium-cni && sleep 3 && systemctl reboot'
-  until current=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null) &&
-    [[ -n $current && $current != "$boot_id" ]]; do
-    sleep 10
-  done
-  printf '%s rebooted\n' "$node"
+  ./scripts/node-run.sh --reboot "$node" \
+    'rm -f /etc/cni/net.d/*cilium* /opt/cni/bin/cilium-cni' || break
 done
-kubectl get pods -n default -o name | grep node-debugger | xargs -r kubectl delete -n default
 ```
 
-Wait on the node's boot ID rather than the kubelet answering: the kubelet can
-still answer for a few seconds after the reboot is requested. The control plane
-reboots last, and the API is unavailable until it is back; the loop rides that
-out. On a libvirt host, `virsh list` and `virsh console NODE` show a node that
-does not come back.
+`scripts/node-run.sh` runs the cleanup on the node through a `kubectl debug`
+pod, reboots only if the cleanup worked, and waits for the node to report a new
+boot ID rather than for its kubelet to answer, which it can still do for a few
+seconds after the reboot is requested. Every wait has a deadline, and a failure
+names the node and stops the loop. The control plane reboots last; the API is
+unavailable until it is back, and the wait rides that out. On a libvirt host,
+`virsh list` and `virsh console NODE` show a node that does not come back.
 
 The nodes report `NotReady` until Calico is installed. That is expected.
 
@@ -97,12 +91,20 @@ kubectl wait --for=condition=Ready nodes --all --timeout=5m
 
 ## 5. Recreate pods that predate Calico
 
-The reboots recreated every pod sandbox, but anything still stuck from the gap
-should be deleted so its controller replaces it with a Calico address:
+The reboots recreated every pod sandbox, but a pod still stuck from the gap
+should be deleted so its controller replaces it with a Calico address. Delete
+only pods a controller will recreate; list the rest, such as a failed Job pod
+whose logs you may want, and decide about those by hand:
 
 ```bash
-kubectl get pods -A -o wide | grep -vE 'Running|Completed'
-kubectl delete pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded
+kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded \
+  -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name} {.metadata.ownerReferences[0].kind}{"\n"}{end}' |
+  while read -r namespace name owner; do
+    case $owner in
+      ReplicaSet | StatefulSet | DaemonSet) kubectl delete pod -n "$namespace" "$name" ;;
+      *) printf 'left for review: %s/%s (owner: %s)\n' "$namespace" "$name" "${owner:-none}" ;;
+    esac
+  done
 ```
 
 ## 6. Validate
@@ -118,16 +120,10 @@ NetworkPolicy still behaves: an app in a namespace without the access label is
 refused, and granting access from the admin panel lets it connect.
 
 Remove the etcd snapshot once you are satisfied. The etcd image has no `rm`, so
-delete it on the node itself. `kubectl debug` returns as soon as the pod exists,
-so wait for the pod to succeed: a failed `rm` leaves it `Failed` and the wait
-times out instead of reporting success.
+delete it on the node itself; the script exits non-zero if the `rm` fails:
 
 ```bash
-pod=$(kubectl debug "node/$control_plane" --profile=sysadmin --image=busybox:1.37.0 -- \
-  chroot /host rm /var/lib/etcd/pre-calico-snapshot.db 2>&1 |
-  awk '/Creating debugging pod/ {print $4}')
-kubectl -n default wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$pod" --timeout=2m
-kubectl -n default delete pod "$pod"
+./scripts/node-run.sh "$control_plane" 'rm /var/lib/etcd/pre-calico-snapshot.db'
 ```
 
 ## Rollback
@@ -138,8 +134,8 @@ The reverse of the cutover, with the same outage:
    `calico-system`, then `helm uninstall calico --namespace tigera-operator`
    and delete the CRDs it left (`kubectl get crd -o name | grep -E
    'projectcalico\.org|tigera\.io' | xargs kubectl delete`).
-2. On each node, `rm -f /etc/cni/net.d/10-calico.conflist
-   /etc/cni/net.d/calico-kubeconfig` and reboot, as in step 3.
+2. On each node, `./scripts/node-run.sh --reboot NODE 'rm -f
+   /etc/cni/net.d/10-calico.conflist /etc/cni/net.d/calico-kubeconfig'`, as in step 3.
 3. Reinstall Cilium 1.20.4 with the values saved in step 1:
 
    ```bash
