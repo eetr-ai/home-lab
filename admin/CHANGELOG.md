@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.14.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.13.0...admin-v1.14.0) (2026-12-10)
+
+
+### Features
+
+* **admin:** show the Cloudflare tunnel's status on the overview ([#166](https://github.com/eetr-ai/home-lab/issues/166)) ([8f30d21](https://github.com/eetr-ai/home-lab/commit/8f30d21ec2862e7a52334f76d239be051c0deae9))
+* **ansible:** upgrade Kubernetes to v1.37.4 and show versions on the dashboard ([#163](https://github.com/eetr-ai/home-lab/issues/163)) ([eb3f071](https://github.com/eetr-ai/home-lab/commit/eb3f0716d6f2157c331fd40d39f35a85cd51a2ae))
+
 ## [1.13.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.12.0...admin-v1.13.0) (2026-11-19)
 
 
