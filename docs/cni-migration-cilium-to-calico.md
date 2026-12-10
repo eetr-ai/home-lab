@@ -118,11 +118,16 @@ NetworkPolicy still behaves: an app in a namespace without the access label is
 refused, and granting access from the admin panel lets it connect.
 
 Remove the etcd snapshot once you are satisfied. The etcd image has no `rm`, so
-delete it on the node itself:
+delete it on the node itself. `kubectl debug` returns as soon as the pod exists,
+so wait for the pod to succeed: a failed `rm` leaves it `Failed` and the wait
+times out instead of reporting success.
 
 ```bash
-kubectl debug "node/$control_plane" --profile=sysadmin --image=busybox:1.37.0 -- \
-  chroot /host rm /var/lib/etcd/pre-calico-snapshot.db
+pod=$(kubectl debug "node/$control_plane" --profile=sysadmin --image=busybox:1.37.0 -- \
+  chroot /host rm /var/lib/etcd/pre-calico-snapshot.db 2>&1 |
+  awk '/Creating debugging pod/ {print $4}')
+kubectl -n default wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$pod" --timeout=2m
+kubectl -n default delete pod "$pod"
 ```
 
 ## Rollback
