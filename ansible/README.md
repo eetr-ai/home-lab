@@ -198,7 +198,10 @@ control plane, runs `kubeadm upgrade apply` there, then upgrades each worker in
 turn: `kubeadm upgrade node`, drain, kubelet and kubectl, restart, uncordon.
 With one control plane the API is unavailable for a minute or two while its
 static pods restart; running workloads are not interrupted by that. A node
-already at the pin is skipped, so a rerun after a failure resumes. Check the
+already at the pin skips the installation, but every run still finishes the
+node: it restarts a kubelet left on the old version, waits for Ready, and only
+then uncordons. It uncordons only nodes it cordoned itself, so a node you
+cordoned for maintenance stays cordoned. Check the
 target's release notes and the CNI's tested versions before bumping.
 
 Remove the etcd snapshot once the cluster has proven itself. The playbook never
