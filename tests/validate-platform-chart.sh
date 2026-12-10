@@ -260,4 +260,55 @@ if ! grep -q 'clientNamespaceLabel' <<<"$label_error"; then
   exit 1
 fi
 
+# Every public route goes through cloudflared, so its replicas must be kept on
+# separate nodes by a rule, not a preference: a preference let both settle on one
+# worker after a drain, where one node failure takes every route down. The
+# rollout must not surge, or with two workers the new pod has nowhere to go, and
+# a PodDisruptionBudget must stop a drain taking both at once.
+# One document of the rendered cloudflared template, by kind, with each line
+# trimmed so a field can be matched exactly rather than as a substring.
+cloudflared_doc() {
+  awk -v kind="$1" '
+    /^# Source: / { in_file = ($0 == "# Source: home-lab-platform/templates/cloudflared.yaml") }
+    !in_file { next }
+    /^---/ { if (doc_kind == kind) printf "%s", doc; doc = ""; doc_kind = ""; next }
+    /^kind: / { doc_kind = $2 }
+    { line = $0; sub(/^[ \t-]+/, "", line); doc = doc line "\n" }
+    END { if (doc_kind == kind) printf "%s", doc }
+  ' "$output_file"
+}
+
+# require_line DOC LINE MESSAGE fails unless DOC holds LINE exactly.
+require_line() {
+  if ! grep -qxF -- "$2" <<<"$1"; then
+    printf '%s\n' "$3" >&2
+    exit 1
+  fi
+}
+
+deployment=$(cloudflared_doc Deployment)
+budget=$(cloudflared_doc PodDisruptionBudget)
+[[ -n $deployment ]] || { printf 'cloudflared Deployment did not render\n' >&2; exit 1; }
+[[ -n $budget ]] || { printf 'cloudflared must have a PodDisruptionBudget\n' >&2; exit 1; }
+
+# Under podAntiAffinity specifically: podAffinity takes the same field names and
+# means the opposite, so the rule's parent has to be checked as well as the rule.
+anti_affinity_rule=$(awk 'previous == "podAntiAffinity:" { print } { previous = $0 }' <<<"$deployment")
+require_line "$anti_affinity_rule" 'requiredDuringSchedulingIgnoredDuringExecution:' \
+  'cloudflared replicas must be kept apart by required pod anti-affinity'
+if grep -qxF 'preferredDuringSchedulingIgnoredDuringExecution:' <<<"$deployment"; then
+  printf 'cloudflared anti-affinity must not be a preference\n' >&2
+  exit 1
+fi
+require_line "$deployment" 'topologyKey: kubernetes.io/hostname' \
+  'cloudflared anti-affinity must spread replicas across nodes'
+require_line "$deployment" 'maxSurge: 0' 'cloudflared must roll out without surging'
+require_line "$deployment" 'maxUnavailable: 1' 'cloudflared must replace one pod at a time'
+require_line "$budget" 'maxUnavailable: 1' 'cloudflared PodDisruptionBudget must allow one pod down, no more'
+# The selector specifically: the budget's own labels carry the same pair, so a
+# match anywhere in the document would pass with a selector that matches nothing.
+budget_selector=$(awk 'previous == "matchLabels:" { print } { previous = $0 }' <<<"$budget")
+require_line "$budget_selector" 'app.kubernetes.io/name: cloudflared' \
+  'cloudflared PodDisruptionBudget must select the connector pods'
+
 printf 'Platform chart validation passed.\n'
