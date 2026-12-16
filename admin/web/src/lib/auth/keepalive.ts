@@ -9,12 +9,18 @@
  * shell leaves an expired token behind, and the first click afterwards sets off
  * a burst of requests that all find it expired at once.
  *
- * The keepalive closes that gap by asking `/api/session` just after the token
+ * The keepalive closes that gap by asking {@link KEEPALIVE_PATH} just after the token
  * enters the refresh window, so the renewal happens in one quiet request and the
  * new cookie is in the browser before the operator needs it. Pure, so the
  * timing is tested without a clock.
  */
 import { REFRESH_SKEW_SECONDS } from "./token-set";
+
+/**
+ * Answered by proxy.ts itself, never by a route handler: see the comment there
+ * for why a second `auth()` on the same request would be unsafe.
+ */
+export const KEEPALIVE_PATH = "/api/session";
 
 /** Never sooner than this, so a token that is already due cannot set off a loop. */
 export const MIN_DELAY_SECONDS = 30;

@@ -41,9 +41,17 @@ fi
 
 if [ "$mode" = end ]; then
   # `=` makes the target an exact name rather than a prefix, so ending `shell-1`
-  # can never take `shell-10` with it. A session that is already gone is the
-  # outcome asked for, not an error.
-  tmux kill-session -t "=$name" 2>/dev/null || true
+  # can never take `shell-10` with it. A session that is already gone (or no
+  # tmux server at all) is the outcome asked for, not an error; a session that
+  # is there and will not die is, and says so.
+  if ! tmux has-session -t "=$name" 2>/dev/null; then
+    echo "console: '$name' was not running."
+    exit 0
+  fi
+  if ! tmux kill-session -t "=$name"; then
+    echo "console: could not end '$name'." >&2
+    exit 1
+  fi
   echo "console: ended '$name'."
   exit 0
 fi

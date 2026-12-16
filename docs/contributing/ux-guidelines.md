@@ -385,7 +385,8 @@ The interaction contract:
   socket cleanly.
 - **The session is kept renewed.** The console's traffic never passes through
   Next, so the panel's layout runs a keepalive that asks `/api/session` just
-  before the access token is due and renews it then. When the session cannot be
+  before the access token is due. The proxy renews the token and answers that
+  request itself. When the session cannot be
   renewed, a banner says so; open shells keep running.
 - **Every open tab stays mounted.** Hidden tabs keep their connection, so
   switching between them is instant and does not reconnect. A hidden pane is

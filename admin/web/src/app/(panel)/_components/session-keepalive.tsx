@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Banner } from "@/components/ui/banner";
-import { RETRY_DELAY_SECONDS, nextCheckDelaySeconds } from "@/lib/auth/keepalive";
+import { KEEPALIVE_PATH, RETRY_DELAY_SECONDS, nextCheckDelaySeconds } from "@/lib/auth/keepalive";
 
 /** Checks closer together than this are dropped: focus and online often fire together. */
 const DEBOUNCE_MS = 10_000;
@@ -37,7 +37,7 @@ export function SessionKeepAlive() {
 			if (stopped) return;
 			lastCheck = Date.now();
 			try {
-				const res = await fetch("/api/session", { cache: "no-store" });
+				const res = await fetch(KEEPALIVE_PATH, { cache: "no-store" });
 				if (res.status === 401) {
 					stopped = true;
 					setExpired(true);

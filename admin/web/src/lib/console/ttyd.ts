@@ -114,7 +114,14 @@ export function endSession(
 	page: { protocol: string; host: string },
 ): Promise<void> {
 	return new Promise((resolve) => {
-		const socket = new WebSocket(socketUrl(base, session, page, { end: true }), TTYD_PROTOCOL);
+		let socket: WebSocket;
+		try {
+			socket = new WebSocket(socketUrl(base, session, page, { end: true }), TTYD_PROTOCOL);
+		} catch {
+			// A URL the browser refuses: nothing was ended, and nothing will be.
+			resolve();
+			return;
+		}
 		const timer = setTimeout(() => socket.close(), END_TIMEOUT_MS);
 		socket.onopen = () => socket.send(initMessage({ columns: 80, rows: 24 }));
 		socket.onclose = () => {
