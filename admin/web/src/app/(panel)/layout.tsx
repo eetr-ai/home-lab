@@ -5,6 +5,7 @@ import { PanelNav } from "./panel-nav";
 import { NamespaceScopeProvider } from "./_components/namespace-scope";
 import { readNamespaceScope } from "./_components/namespace-scope-server";
 import AgentLauncher from "@/components/agent/AgentLauncher";
+import { SessionKeepAlive } from "./_components/session-keepalive";
 
 /**
  * The signed-in shell: a fixed sidebar, the section content, and the agent.
@@ -48,7 +49,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 		>
 			<div className="flex min-h-screen bg-background text-foreground">
 				<PanelNav email={session.user.email ?? ""} />
-				<div className="min-w-0 flex-1">{children}</div>
+				<div className="min-w-0 flex-1">
+					<SessionKeepAlive />
+					{children}
+				</div>
 				<AgentLauncher userKey={session.user.id ?? "anonymous"} />
 			</div>
 		</NamespaceScopeProvider>
