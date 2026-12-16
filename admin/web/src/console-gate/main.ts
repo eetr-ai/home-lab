@@ -58,6 +58,10 @@ async function admit(req: IncomingMessage, client: Socket, head: Buffer): Promis
 	const session = sessionName(url.searchParams.get("session"));
 	if (!session) return refuse(client, 400, "a session name is letters, digits, - and _");
 
+	// Ending a session is the same shell access as attaching to it, so it passes
+	// the same gate; the only difference is what attach.sh is asked to do.
+	const end = url.searchParams.get("end") === "1";
+
 	const verdict = await authorize(req.headers, config);
 	if (!verdict.ok) return refuse(client, verdict.status, verdict.reason);
 
@@ -68,13 +72,15 @@ async function admit(req: IncomingMessage, client: Socket, head: Buffer): Promis
 	let spliced = false;
 	const shell = connect({ port: ttydPort, host: ttydHost, noDelay: true }, () => {
 		spliced = true;
-		shell.write(upstreamHead(req.headers, session, `${ttydHost}:${ttydPort}`));
+		shell.write(upstreamHead(req.headers, session, `${ttydHost}:${ttydPort}`, end));
 		// Bytes the client sent after its head belong to the socket, not to us.
 		if (head.length > 0) shell.write(head);
 		shell.pipe(client);
 		client.pipe(shell);
 	});
-	console.log(`console gate: ${verdict.email ?? "operator"} attached to "${session}"`);
+	console.log(
+		`console gate: ${verdict.email ?? "operator"} ${end ? "ended" : "attached to"} "${session}"`,
+	);
 
 	// Either side going away takes the other with it, so a closed tab never
 	// leaves a half-open connection to ttyd — the tmux session itself lives on.

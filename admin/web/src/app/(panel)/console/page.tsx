@@ -34,7 +34,7 @@ export default async function ConsolePage() {
 			<PageHeader
 				icon={SquareTerminal}
 				title="Console"
-				description="A shell in the lab with ssh, kubectl and helm. Every tab is a tmux session that keeps running when you close it; type exit to end one."
+				description="A shell in the lab with ssh, kubectl and helm. Every tab is a tmux session that keeps running while you are away; closing the tab ends it."
 			/>
 			{allowed ? (
 				<ConsoleLoader socketBase={process.env.ADMIN_CONSOLE_SOCKET_URL || "/console/socket"} />

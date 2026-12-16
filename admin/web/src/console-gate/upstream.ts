@@ -28,9 +28,14 @@ export function upstreamHead(
 	headers: Record<string, string | string[] | undefined>,
 	session: string,
 	host: string,
+	end = false,
 ): string {
+	// ttyd appends every `arg` to attach.sh's argv in order, so ending a session
+	// is `attach.sh --end NAME`. The flag is fixed text from here, never the
+	// browser's, so the only thing the browser chooses is still the name.
+	const args = end ? `arg=--end&arg=${encodeURIComponent(session)}` : `arg=${encodeURIComponent(session)}`;
 	const lines = [
-		`GET ${TTYD_SOCKET_PATH}?arg=${encodeURIComponent(session)} HTTP/1.1`,
+		`GET ${TTYD_SOCKET_PATH}?${args} HTTP/1.1`,
 		`Host: ${host}`,
 	];
 	for (const name of FORWARDED) {

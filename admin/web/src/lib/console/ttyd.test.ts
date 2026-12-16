@@ -74,6 +74,12 @@ describe("socketUrl", () => {
 		);
 	});
 
+	it("asks for the session to be ended", () => {
+		expect(socketUrl("/console/socket", "main", page, { end: true })).toBe(
+			"wss://admin.example.invalid/console/socket?session=main&end=1",
+		);
+	});
+
 	it("uses plain ws behind plain http", () => {
 		expect(socketUrl("/console/socket", "a", { protocol: "http:", host: "localhost:3000" })).toBe(
 			"ws://localhost:3000/console/socket?session=a",

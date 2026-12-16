@@ -83,11 +83,43 @@ export function decodeServerMessage(message: ArrayBuffer | Uint8Array): ServerMe
  * (the normal case: the Gateway routes it to the console) or a full ws(s) URL,
  * which is what local development points at a gate on another port.
  */
-export function socketUrl(base: string, session: string, page: { protocol: string; host: string }): string {
+export function socketUrl(
+	base: string,
+	session: string,
+	page: { protocol: string; host: string },
+	options: { end?: boolean } = {},
+): string {
 	const scheme = page.protocol === "https:" ? "wss:" : "ws:";
 	const url = base.startsWith("ws:") || base.startsWith("wss:")
 		? new URL(base)
 		: new URL(base, `${scheme}//${page.host}`);
 	url.searchParams.set("session", session);
+	if (options.end) url.searchParams.set("end", "1");
 	return url.toString();
+}
+
+/** How long ending a session may take before the tab stops waiting for it. */
+export const END_TIMEOUT_MS = 5_000;
+
+/**
+ * End a tmux session through the gate: the same socket, asking attach.sh to
+ * kill the session instead of attaching. ttyd only runs the command once the
+ * first message arrives, so it sends one, then waits for ttyd to hang up.
+ * Resolves either way: a session that could not be ended is still running, and
+ * the next open of that name reattaches to it, which is the old behaviour.
+ */
+export function endSession(
+	base: string,
+	session: string,
+	page: { protocol: string; host: string },
+): Promise<void> {
+	return new Promise((resolve) => {
+		const socket = new WebSocket(socketUrl(base, session, page, { end: true }), TTYD_PROTOCOL);
+		const timer = setTimeout(() => socket.close(), END_TIMEOUT_MS);
+		socket.onopen = () => socket.send(initMessage({ columns: 80, rows: 24 }));
+		socket.onclose = () => {
+			clearTimeout(timer);
+			resolve();
+		};
+	});
 }
