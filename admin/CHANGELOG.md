@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.15.0...admin-v1.16.0) (2026-12-17)
+
+
+### Features
+
+* **admin:** keep the session renewed and end shells when their tab closes ([#175](https://github.com/eetr-ai/home-lab/issues/175)) ([db1fda0](https://github.com/eetr-ai/home-lab/commit/db1fda069eddfcf097f4c22bcc9cdb82924090c8))
+
 ## [1.15.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.14.1...admin-v1.15.0) (2026-12-10)
 
 
