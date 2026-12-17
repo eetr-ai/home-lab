@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/eetr-ai/home-lab/compare/lab-v0.1.0...lab-v0.2.0) (2026-12-17)
+
+
+### Features
+
+* **admin:** keep the session renewed and end shells when their tab closes ([#175](https://github.com/eetr-ai/home-lab/issues/175)) ([db1fda0](https://github.com/eetr-ai/home-lab/commit/db1fda069eddfcf097f4c22bcc9cdb82924090c8))
+
+
+### Bug Fixes
+
+* **admin:** pull the agent's octo runtime from Artifact Registry in Cloud Build ([#170](https://github.com/eetr-ai/home-lab/issues/170)) ([7022158](https://github.com/eetr-ai/home-lab/commit/702215810b4800eb8d78252824a9eeaf54a1a1f8))
+
 ## 0.1.0 (2026-12-10)
 
 
