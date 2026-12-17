@@ -71,7 +71,13 @@ export const authConfig: NextAuthConfig = {
 			// them with reuse detection, so presenting a rejected one again is what
 			// cascade-revokes the family — the session goes back through sign-in
 			// rather than trying once more.
-			if (!outcome.ok) return failed(token);
+			if (!outcome.ok) {
+				// Logged because it is the one event that signs an operator out, and
+				// without it the only trace is a sign-in page. The reason never
+				// carries a token.
+				console.warn(`auth: token refresh failed for ${token.sub ?? "unknown subject"}: ${outcome.error}`);
+				return failed(token);
+			}
 
 			return {
 				...token,
@@ -91,6 +97,7 @@ export const authConfig: NextAuthConfig = {
 		session({ session, token }) {
 			session.accessToken = token.accessToken;
 			session.error = token.error;
+			session.expiresAt = token.expiresAt;
 			if (token.sub) session.user.id = token.sub;
 			return session;
 		},

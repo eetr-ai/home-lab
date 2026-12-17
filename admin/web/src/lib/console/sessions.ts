@@ -3,11 +3,10 @@ import { DEFAULT_SESSION, SESSION_NAME } from "./session-name";
 /**
  * The console's open tabs.
  *
- * A tab is a view onto a tmux session in the console pod, and the session outlives
- * the tab: closing one detaches, it does not end anything. So this list is only
- * which sessions this browser is looking at. It is kept in localStorage as a
- * convenience; a name that comes back after its session ended simply starts a
- * fresh one under the same name, which is what reopening it would do anyway.
+ * A tab is a view onto a tmux session in the console pod. Closing the tab ends
+ * the session, so a name opened again is a fresh shell rather than the one that
+ * was closed. Leaving the page, or losing the connection, does not: those
+ * sessions keep running and the tabs (kept in localStorage) reattach to them.
  */
 
 export interface SessionsState {
@@ -16,7 +15,7 @@ export interface SessionsState {
 }
 
 export type SessionsAction =
-	| { type: "open" }
+	| { type: "open"; avoid?: string[] }
 	| { type: "select"; name: string }
 	| { type: "close"; name: string };
 
@@ -25,7 +24,9 @@ export const STORAGE_KEY = "console-sessions";
 export function sessionsReducer(state: SessionsState, action: SessionsAction): SessionsState {
 	switch (action.type) {
 		case "open": {
-			const name = nextName(state.sessions);
+			// `avoid` is the sessions still being ended: reusing one of those names
+			// could attach to the old shell just before it is killed.
+			const name = nextName([...state.sessions, ...(action.avoid ?? [])]);
 			return { sessions: [...state.sessions, name], active: name };
 		}
 		case "select":

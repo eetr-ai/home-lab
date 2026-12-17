@@ -59,6 +59,15 @@ refuses "a name with a colon" "main:0"
 refuses "a name with a newline" "$(printf 'ok\nbad;name')"
 refuses "33 characters" "abcdefghijklmnopqrstuvwxyz0123456"
 refuses "two arguments" one two
+refuses "--end with a bad name" --end "bad;name"
+refuses "--end with two names" --end one two
+
+# Ending a session that does not exist is what was asked for, so it succeeds.
+if out=$(/usr/local/bin/attach.sh --end nothing-here 2>&1); then
+  pass "attach.sh --end succeeds when there is nothing to end"
+else
+  fail "attach.sh --end failed on a missing session: $out"
+fi
 
 # --- the entrypoint on a writable home -----------------------------------------
 # Started in the background and probed over loopback, so this proves the skel

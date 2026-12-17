@@ -376,10 +376,18 @@ roles like every other colour; no palette lives in TypeScript.
 
 The interaction contract:
 
-- **A tab is a view, not a process.** Each tab attaches to a tmux session of the
-  same name in the console pod. Closing the tab detaches it, and the session
-  keeps running. Typing `exit`, or detaching from tmux, ends the attachment, and
-  the tab closes because ttyd closed the socket cleanly.
+- **A tab owns its session.** Each tab attaches to a tmux session of the same
+  name in the console pod. Closing the tab ends that session (the gate runs
+  `attach.sh --end`), so reopening the name starts a fresh shell. Leaving the
+  page or losing the connection does not end anything: the session keeps
+  running and the tab reattaches when you come back. Typing `exit`, or detaching
+  from tmux, ends the attachment, and the tab closes because ttyd closed the
+  socket cleanly.
+- **The session is kept renewed.** The console's traffic never passes through
+  Next, so the panel's layout runs a keepalive that asks `/api/session` just
+  before the access token is due. The proxy renews the token and answers that
+  request itself. When the session cannot be
+  renewed, a banner says so; open shells keep running.
 - **Every open tab stays mounted.** Hidden tabs keep their connection, so
   switching between them is instant and does not reconnect. A hidden pane is
   refitted when it is shown, because it measures as zero while hidden.

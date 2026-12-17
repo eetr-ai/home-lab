@@ -13,6 +13,9 @@ declare module "next-auth" {
 		accessToken?: string;
 		/** Set when a refresh failed, meaning the session has to sign in again. */
 		error?: "RefreshFailed";
+		/** Epoch seconds at which the access token expires. Not a secret: the
+		 *  keepalive reads it to know when to come back. */
+		expiresAt?: number;
 		user: { id?: string } & DefaultSession["user"];
 	}
 }

@@ -72,6 +72,13 @@ describe("sessionsReducer", () => {
 	});
 });
 
+describe("opening while a session is being ended", () => {
+	it("does not reuse a name that is still being ended", () => {
+		const state = sessionsReducer({ sessions: [], active: null }, { type: "open", avoid: ["main"] });
+		expect(state.sessions).toEqual(["shell-2"]);
+	});
+});
+
 describe("restoreSessions", () => {
 	it("opens main when nothing was stored", () => {
 		expect(restoreSessions(null)).toEqual({ sessions: ["main"], active: "main" });

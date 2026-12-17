@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { ProxyConfig } from "next/server";
 import { auth } from "@/auth";
+import { KEEPALIVE_PATH, renewInSeconds } from "@/lib/auth/keepalive";
 
 /**
  * Next.js proxy (what earlier versions called middleware): the session gate every
@@ -36,7 +37,19 @@ function isPublic(pathname: string): boolean {
 export default auth((req) => {
 	const { pathname, search } = req.nextUrl;
 	if (isPublic(pathname)) return NextResponse.next();
-	if (req.auth && req.auth.error === undefined) return NextResponse.next();
+	if (req.auth && req.auth.error === undefined) {
+		// The session keepalive is answered here rather than by a route handler,
+		// and that is what makes it safe. This `auth()` has just renewed the token
+		// pair if it was due; a route handler's own `auth()` would read the
+		// request's cookie, which still holds the refresh token this call has
+		// already spent, and spending it again is what reuse detection revokes the
+		// whole family for. Auth.js adds the renewed cookie to this response too.
+		if (pathname === KEEPALIVE_PATH) {
+			const renewIn = renewInSeconds(req.auth.expiresAt, Math.floor(Date.now() / 1000));
+			return NextResponse.json({ renewIn }, { headers: { "Cache-Control": "no-store" } });
+		}
+		return NextResponse.next();
+	}
 
 	// A redirect is the right refusal for a navigation and the wrong one for a
 	// fetch: the browser follows it, and the caller gets the sign-in page's HTML

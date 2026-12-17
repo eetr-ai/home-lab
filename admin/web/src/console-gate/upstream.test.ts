@@ -20,6 +20,11 @@ describe("upstreamHead", () => {
 		expect(lines[0]).toBe("GET /ws?arg=deploys HTTP/1.1");
 	});
 
+	it("asks attach.sh to end the session when the tab was closed", () => {
+		const ending = upstreamHead(browser, "deploys", "127.0.0.1:7681", true);
+		expect(ending.split("\r\n")[0]).toBe("GET /ws?arg=--end&arg=deploys HTTP/1.1");
+	});
+
 	it("names ttyd as the host, not the panel", () => {
 		expect(lines).toContain("Host: 127.0.0.1:7681");
 		expect(head).not.toContain("admin.example.invalid");

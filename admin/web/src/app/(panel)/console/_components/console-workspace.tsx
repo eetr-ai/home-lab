@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { Plus, SquareTerminal } from "lucide-react";
 import { Button, EmptyState } from "@/components/ui";
 import { restoreSessions, sessionsReducer, STORAGE_KEY } from "@/lib/console/sessions";
+import { endSession } from "@/lib/console/ttyd";
 import { SessionTabs } from "./session-tabs";
 import { TerminalPane } from "./terminal-pane";
 
@@ -20,9 +21,8 @@ function readStored(): string | null {
  * The tab strip and the terminals under it.
  *
  * Every open tab keeps its terminal mounted, hidden when it is not the active one,
- * so switching tabs is instant and does not reconnect. Closing a tab detaches from
- * its tmux session; the session keeps running in the pod until something in it
- * exits.
+ * so switching tabs is instant and does not reconnect. Closing a tab ends its
+ * tmux session; leaving the page does not, and the tabs reattach on return.
  */
 export function ConsoleWorkspace({ socketBase }: { socketBase: string }) {
 	const [state, dispatch] = useReducer(sessionsReducer, null, () => restoreSessions(readStored()));
@@ -35,7 +35,21 @@ export function ConsoleWorkspace({ socketBase }: { socketBase: string }) {
 		}
 	}, [state.sessions]);
 
-	const open = () => dispatch({ type: "open" });
+	// Names whose sessions are being ended, so a new tab does not take one of them.
+	// A ref is enough: it is read when a tab is opened, and nothing renders from it.
+	const ending = useRef(new Set<string>());
+
+	const open = () => dispatch({ type: "open", avoid: [...ending.current] });
+
+	// The × and the Delete key. A shell that exited on its own (onEnded) is gone
+	// already and only needs its tab removed.
+	const close = (name: string) => {
+		dispatch({ type: "close", name });
+		ending.current.add(name);
+		void endSession(socketBase, name, window.location).finally(() => {
+			ending.current.delete(name);
+		});
+	};
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -43,7 +57,7 @@ export function ConsoleWorkspace({ socketBase }: { socketBase: string }) {
 				sessions={state.sessions}
 				active={state.active}
 				onSelect={(name) => dispatch({ type: "select", name })}
-				onClose={(name) => dispatch({ type: "close", name })}
+				onClose={close}
 				onOpen={open}
 			/>
 
@@ -63,7 +77,7 @@ export function ConsoleWorkspace({ socketBase }: { socketBase: string }) {
 				<EmptyState
 					icon={SquareTerminal}
 					title="No sessions open"
-					description="Sessions you closed are still running in the console; opening one by the same name reattaches."
+					description="Closing a tab ends its shell. Open a new session to start another."
 					action={<Button type="button" icon={Plus} onClick={open}>New session</Button>}
 				/>
 			)}

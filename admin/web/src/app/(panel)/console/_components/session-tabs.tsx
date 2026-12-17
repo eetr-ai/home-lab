@@ -72,7 +72,7 @@ export function SessionTabs({ sessions, active, onSelect, onClose, onOpen }: Ses
 							</button>
 							<span
 								aria-hidden="true"
-								title="Close the tab; the session keeps running"
+								title="Close the tab and end its shell"
 								onClick={() => onClose(name)}
 								className="cursor-pointer rounded-full p-1.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
 							>
