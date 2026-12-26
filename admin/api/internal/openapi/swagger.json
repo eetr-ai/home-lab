@@ -4042,6 +4042,7 @@
                 ]
             },
             "get": {
+                "description": "With currentValuesOnly, the entries in versions have an empty valuesYaml\nand only current carries its values.",
                 "parameters": [
                     {
                         "description": "Deployment id",
@@ -4050,6 +4051,14 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Leave the values out of the listed versions",
+                        "in": "query",
+                        "name": "currentValuesOnly",
+                        "schema": {
+                            "type": "boolean"
                         }
                     }
                 ],

@@ -79,14 +79,22 @@ func TestTheAuditLineNamesTheCallAndNotItsArguments(t *testing.T) {
 }
 
 func TestADeploymentKeepsOnlyItsCurrentValues(t *testing.T) {
-	h := newHarness(t, newProvider(), answering(http.StatusOK, `{"current":{"version":2,"valuesYaml":"now: 1"},
-		"versions":[{"version":2,"valuesYaml":"now: 1"},{"version":1,"valuesYaml":"then: 1"}]}`), operator)
+	asked := ""
+	h := newHarness(t, newProvider(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.RawQuery
+		answering(http.StatusOK, `{"current":{"version":2,"valuesYaml":"now: 1"},
+			"versions":[{"version":2,"valuesYaml":""},{"version":1,"valuesYaml":""}]}`).ServeHTTP(w, r)
+	}), operator)
 
 	text, failed := callTool(t, h.connect(t), "helm_get_deployment", map[string]any{"deployment": "id"})
 	if failed {
 		t.Fatal(text)
 	}
-	if !strings.Contains(text, "now: 1") || strings.Contains(text, "then: 1") {
+	// Filtering here alone would be too late for a history past the size limit.
+	if asked != "currentValuesOnly=true" {
+		t.Errorf("the API was asked for %q", asked)
+	}
+	if !strings.Contains(text, "now: 1") || strings.Count(text, "valuesYaml") != 1 {
 		t.Errorf("got %s", text)
 	}
 	if strings.Count(text, `"version"`) != 3 {

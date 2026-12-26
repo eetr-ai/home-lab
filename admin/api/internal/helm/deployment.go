@@ -1,6 +1,9 @@
 package helm
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Sources a version can have been written by.
 const (
@@ -92,6 +95,18 @@ type DeploymentDetail struct {
 	ReleaseError string `json:"releaseError,omitempty"`
 	// Versions are every declared version, newest first.
 	Versions []DeploymentVersion `json:"versions"`
+}
+
+// withCurrentValuesOnly blanks the values of the listed versions.
+//
+// Every version carries a whole document, so they are nearly all of the answer for
+// a deployment with a long history. Current keeps its own.
+func (d DeploymentDetail) withCurrentValuesOnly() DeploymentDetail {
+	d.Versions = slices.Clone(d.Versions)
+	for i := range d.Versions {
+		d.Versions[i].ValuesYAML = ""
+	}
+	return d
 }
 
 // describeState works out how a record stands against the cluster.
