@@ -329,7 +329,9 @@ install_panel() {
     --set "admin.api.oidc.issuer=${OIDC_ISSUER}"
     --set "admin.web.clientId=${OIDC_CLIENT_ID}"
   )
-  [[ -z ${OIDC_AUDIENCE:-} ]] || settings+=(--set "admin.api.oidc.audience=${OIDC_AUDIENCE}")
+  # The client id is what eetr-auth names in a panel token. Without an audience
+  # the API takes any token from the issuer, the MCP endpoint's included.
+  settings+=(--set "admin.api.oidc.audience=${OIDC_AUDIENCE:-$OIDC_CLIENT_ID}")
   # Escaped, because --set reads a comma as the start of the next setting.
   [[ -z ${ADMIN_WRITE_EMAILS:-} ]] ||
     settings+=(--set-string "admin.web.writeEmails=${ADMIN_WRITE_EMAILS//,/\\,}")
