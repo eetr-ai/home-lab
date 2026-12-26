@@ -68,22 +68,28 @@ func (h *Handler) declareDeployment(w http.ResponseWriter, r *http.Request) {
 // readDeployment returns one deployment with its versions and its live release.
 //
 //	@Summary		Read a declared Helm deployment
+//	@Description	With currentValuesOnly, the entries in versions have an empty valuesYaml
+//	@Description	and only current carries its values.
 //	@Tags			helm
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			id	path		string	true	"Deployment id"
-//	@Success		200	{object}	helm.DeploymentDetail
-//	@Failure		401	{object}	http.ErrorBody
-//	@Failure		403	{object}	http.ErrorBody
-//	@Failure		404	{object}	http.ErrorBody
-//	@Failure		501	{object}	http.ErrorBody
-//	@Failure		503	{object}	http.ErrorBody
+//	@Param			id					path		string	true	"Deployment id"
+//	@Param			currentValuesOnly	query		boolean	false	"Leave the values out of the listed versions"
+//	@Success		200					{object}	helm.DeploymentDetail
+//	@Failure		401					{object}	http.ErrorBody
+//	@Failure		403					{object}	http.ErrorBody
+//	@Failure		404					{object}	http.ErrorBody
+//	@Failure		501					{object}	http.ErrorBody
+//	@Failure		503					{object}	http.ErrorBody
 //	@Router			/api/helm/deployments/{id} [get]
 func (h *Handler) readDeployment(w http.ResponseWriter, r *http.Request) {
 	deployment, err := h.service.ReadDeployment(r.Context(), r.PathValue("id"))
 	if err != nil {
 		respondError(w, err)
 		return
+	}
+	if queryFlag(r, "currentValuesOnly") {
+		deployment = deployment.withCurrentValuesOnly()
 	}
 	httpx.JSON(w, http.StatusOK, deployment)
 }
@@ -247,21 +253,7 @@ func (h *Handler) pipelineRollout(w http.ResponseWriter, r *http.Request) {
 }
 
 // actorFrom names whoever is making the change, for the record.
-//
-// The email for a person, and the client id for a pipeline — which is the only
-// identity a client_credentials token carries here, because this provider leaves
-// `sub` empty for one. Never empty: an unattributed version in the history is
-// the one nobody can explain later.
 func actorFrom(r *http.Request) string {
-	subject, ok := auth.SubjectFrom(r.Context())
-	if !ok {
-		return "unknown"
-	}
-
-	for _, candidate := range []string{subject.Email, subject.ClientID, subject.ID} {
-		if candidate != "" {
-			return candidate
-		}
-	}
-	return "unknown"
+	subject, _ := auth.SubjectFrom(r.Context())
+	return subject.Actor()
 }

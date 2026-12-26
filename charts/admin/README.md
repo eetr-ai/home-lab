@@ -584,14 +584,33 @@ The same route carries the console: with `admin.console.enabled`, a
 `PathPrefix /console/socket` rule sends the terminal's WebSocket to the console's
 gate, and everything else still goes to the panel.
 
-`admin.api.route.enabled` is `false`, and it stays that way until something needs
-to reach the API from outside the cluster. The panel does not: its server talks to
-the API over the cluster network, at `http://admin-api.admin.svc.cluster.local`.
+It also carries the MCP endpoint, which is how an agent such as Claude manages the
+lab. Three exact paths go straight to the API, and no others do: `/mcp`,
+`/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-protected-resource`. The endpoint checks its own callers:
 
-The caller that will need it is an agent, which does not exist yet. When it does,
-put a Cloudflare Access policy in front of the hostname **before** enabling the
-route. The API authenticates its callers, but an administrative endpoint should
-not be the only thing between the public internet and the cluster.
+- The agent signs a person in through eetr-auth and presents a token issued for
+  `https://<admin.web.hostname>/mcp`. A panel token does not work there. That token
+  does not work on the rest of the API either, **as long as
+  `admin.api.oidc.audience` is set**; left empty, the API takes any token
+  eetr-auth signs.
+- That person's **verified** email must be in `admin.web.writeEmails`. An empty list
+  admits nobody. Being able to sign in is not enough, because agents register
+  themselves with eetr-auth in an environment shared with its other applications.
+- **Treat a place on that list as cluster-admin.** An agent acting for someone on it
+  can install any chart.
+
+If Cloudflare Access is in front of the hostname, it needs a bypass for those three
+paths. An agent cannot answer an Access challenge.
+
+The [agent guide](../../docs/mcp.md) covers connecting one and what it can do.
+
+`admin.api.route.enabled` is `false`, and it stays that way until something needs
+the rest of the API from outside the cluster. The panel does not: its server talks
+to the API over the cluster network, at `http://admin-api.admin.svc.cluster.local`.
+Put a Cloudflare Access policy in front of the hostname **before** enabling it. The
+API authenticates its callers, but an administrative endpoint should not be the
+only thing between the public internet and the cluster.
 
 ## Upgrading and uninstalling
 

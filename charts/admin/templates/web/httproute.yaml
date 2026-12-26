@@ -24,6 +24,23 @@ spec:
   hostnames:
     - {{ required "admin.web.hostname is required" .Values.admin.web.hostname | quote }}
   rules:
+    # The MCP endpoint, and the two places a client looks for how to sign in to
+    # it. These reach the API directly, and they are exact paths on purpose: every
+    # other route of the API stays unreachable from outside the cluster. The
+    # endpoint authenticates its own callers -- see admin.api.mcp.
+    - matches:
+        - path:
+            type: Exact
+            value: /mcp
+        - path:
+            type: Exact
+            value: /.well-known/oauth-protected-resource/mcp
+        - path:
+            type: Exact
+            value: /.well-known/oauth-protected-resource
+      backendRefs:
+        - name: admin-api
+          port: 80
     {{- if .Values.admin.console.enabled }}
     # The console's terminal, which is a WebSocket the panel's server does not
     # handle. It goes to the console's gate, which checks the same session cookie

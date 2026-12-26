@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 )
@@ -11,7 +13,16 @@ import (
 // OIDCVerifier verifies access tokens against an OpenID Connect provider,
 // discovering its signing keys from the provider's own metadata.
 type OIDCVerifier struct {
-	verifier *oidc.IDTokenVerifier
+	verifier         *oidc.IDTokenVerifier
+	userInfoEndpoint string
+}
+
+// Grant is what a verified token says beyond whose it is: when it stops being
+// valid, and which scopes the person consented to.
+type Grant struct {
+	Subject Subject
+	Expiry  time.Time
+	Scopes  []string
 }
 
 // NewOIDCVerifier reads the provider's discovery document and builds a verifier
@@ -48,15 +59,28 @@ func NewOIDCVerifier(ctx context.Context, issuer, audience string) (*OIDCVerifie
 		config.SkipClientIDCheck = true
 	}
 
-	return &OIDCVerifier{verifier: provider.Verifier(config)}, nil
+	return &OIDCVerifier{
+		verifier:         provider.Verifier(config),
+		userInfoEndpoint: provider.UserInfoEndpoint(),
+	}, nil
 }
 
 // Verify checks the token's signature, issuer, audience, and expiry, and returns
 // who it belongs to.
 func (v *OIDCVerifier) Verify(ctx context.Context, rawToken string) (Subject, error) {
+	grant, err := v.VerifyGrant(ctx, rawToken)
+	if err != nil {
+		return Subject{}, err
+	}
+	return grant.Subject, nil
+}
+
+// VerifyGrant is Verify for a caller that also has to know when the token expires
+// and what was consented to.
+func (v *OIDCVerifier) VerifyGrant(ctx context.Context, rawToken string) (Grant, error) {
 	token, err := v.verifier.Verify(ctx, rawToken)
 	if err != nil {
-		return Subject{}, fmt.Errorf("verify the bearer token: %w", err)
+		return Grant{}, fmt.Errorf("verify the bearer token: %w", err)
 	}
 
 	// The subject is the identifier; everything else here is optional. A token
@@ -74,18 +98,38 @@ func (v *OIDCVerifier) Verify(ctx context.Context, rawToken string) (Subject, er
 		// providers disagree about which they emit.
 		ClientID json.RawMessage `json:"client_id"`
 		Azp      json.RawMessage `json:"azp"`
-		Scp      json.RawMessage `json:"scp"`
+		Scope    json.RawMessage `json:"scope"`
 	}
 	_ = token.Claims(&claims)
 
 	var email string
 	_ = json.Unmarshal(claims.Email, &email)
 
-	return Subject{
-		ID:       token.Subject,
-		Email:    email,
-		ClientID: stringClaim(claims.ClientID, claims.Azp),
+	return Grant{
+		Subject: Subject{
+			ID:       token.Subject,
+			Email:    email,
+			ClientID: stringClaim(claims.ClientID, claims.Azp),
+		},
+		Expiry: token.Expiry,
+		Scopes: scopeClaim(claims.Scope),
 	}, nil
+}
+
+// scopeClaim reads a scope claim in either spelling: the space-delimited string
+// RFC 9068 asks for, or the array some providers send.
+//
+// An unreadable claim is no scopes, which a caller requiring one refuses.
+func scopeClaim(raw json.RawMessage) []string {
+	var delimited string
+	if err := json.Unmarshal(raw, &delimited); err == nil {
+		return strings.Fields(delimited)
+	}
+	var list []string
+	if err := json.Unmarshal(raw, &list); err == nil {
+		return list
+	}
+	return nil
 }
 
 // stringClaim reads the first of these claims that carries a string.

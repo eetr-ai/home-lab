@@ -21,6 +21,11 @@ admin:
       # their dump images too.
       pullPolicy: Never
     replicas: 1
+    # Forwarded to its own port, since there is no Gateway here to put it on the
+    # panel's origin. The script passes ADMIN_WRITE_EMAILS as writeEmails, and
+    # without one nobody may use this.
+    mcp:
+      resourceUrl: http://localhost:8090/mcp
     postgres:
       enabled: true
     mongo:

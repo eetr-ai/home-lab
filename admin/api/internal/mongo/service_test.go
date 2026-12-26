@@ -2,10 +2,13 @@ package mongo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // fakeRepo stands in for MongoDB, recording what it was asked to do so a test can
@@ -23,6 +26,7 @@ type fakeRepo struct {
 	err     error
 
 	lastUserUpdate UpdateUserRequest
+	lastPassword   string
 	lastFind       string
 	findResult     FindResult
 }
@@ -115,6 +119,12 @@ func (f *fakeRepo) UserExists(_ context.Context, database, name string) (bool, e
 func (f *fakeRepo) UpdateUser(_ context.Context, database, name string, req UpdateUserRequest) error {
 	f.updated = append(f.updated, database+"."+name)
 	f.lastUserUpdate = req
+	return f.err
+}
+
+func (f *fakeRepo) SetUserPassword(_ context.Context, database, name, password string) error {
+	f.updated = append(f.updated, database+"."+name)
+	f.lastPassword = password
 	return f.err
 }
 
@@ -427,6 +437,39 @@ func TestUpdateUserValidation(t *testing.T) {
 	}
 }
 
+func TestSetUserPassword(t *testing.T) {
+	long := strings.Repeat("x", minPasswordLength)
+	tests := []struct {
+		name, user, password string
+		wantErr              error
+	}{
+		{name: "a user", user: "app_user", password: long},
+		{name: "a short password", user: "app_user", password: long[1:], wantErr: ErrWeakPassword},
+		{name: "no password", user: "app_user", wantErr: ErrWeakPassword},
+		{name: "the panel's own account", user: "ROOT_account", password: long, wantErr: ErrProtected},
+		{name: "a user that does not exist", user: "absent", password: long, wantErr: ErrNotFound},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			repo.users["admin"]["app_user"] = true
+			user, err := NewService(repo).SetUserPassword(t.Context(), "admin", test.user, SetPasswordRequest{Password: test.password})
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("error = %v, want %v", err, test.wantErr)
+			}
+			if test.wantErr != nil {
+				if len(repo.updated) != 0 {
+					t.Errorf("a refused change still reached the server: %v", repo.updated)
+				}
+				return
+			}
+			if user.Name != "app_user" || repo.lastPassword != long || len(repo.updated) != 1 {
+				t.Errorf("got %+v after %v", user, repo.updated)
+			}
+		})
+	}
+}
+
 // $where and $function run arbitrary JavaScript inside the database with the
 // panel's own credentials, and MongoDB has no read-only mode to fall back on —
 // unlike PostgreSQL, where the engine refuses writes itself. This check is the
@@ -520,7 +563,10 @@ func TestFindChecksEveryDocument(t *testing.T) {
 	javaScript := map[string]any{"$where": "this.a > 1"}
 
 	requests := map[string]FindRequest{
-		"sort":       {Collection: "users", Sort: javaScript},
+		"sort": {Collection: "users", Sort: SortKeys{{Field: "$where", Direction: "this.a > 1"}}},
+		"a sort's second key, nested": {Collection: "users", Sort: SortKeys{
+			{Field: "a", Direction: 1}, {Field: "b", Direction: javaScript},
+		}},
 		"projection": {Collection: "users", Projection: javaScript},
 	}
 
@@ -534,6 +580,37 @@ func TestFindChecksEveryDocument(t *testing.T) {
 				t.Errorf("a refused query still reached the server: %q", repo.lastFind)
 			}
 		})
+	}
+}
+
+// Which field comes first is what a compound sort means, so it has to survive from
+// the request body to the document the server is sent.
+func TestASortKeepsTheOrderItWasWrittenIn(t *testing.T) {
+	tests := []struct{ name, body, want string }{
+		{name: "against the alphabet", body: `{"sort": {"priority": -1, "createdAt": 1, "a": -1}}`,
+			want: `{"priority":-1.0,"createdAt":1.0,"a":-1.0}`},
+		{name: "a text score", body: `{"sort": {"score": {"$meta": "textScore"}, "a": 1}}`,
+			want: `{"score":{"$meta":"textScore"},"a":1.0}`},
+		{name: "empty", body: `{"sort": {}}`, want: `{}`},
+		{name: "null", body: `{"sort": null}`, want: `{}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var request FindRequest
+			if err := json.Unmarshal([]byte(test.body), &request); err != nil {
+				t.Fatal(err)
+			}
+			got, err := bson.MarshalExtJSON(sortDocument(request.Sort), false, false)
+			if err != nil || string(got) != test.want {
+				t.Errorf("got %s (%v), want %s", got, err, test.want)
+			}
+		})
+	}
+
+	for _, body := range []string{`{"sort": ["a"]}`, `{"sort": "a"}`, `{"sort": 1}`} {
+		if err := json.Unmarshal([]byte(body), &FindRequest{}); err == nil {
+			t.Errorf("%s was accepted", body)
+		}
 	}
 }
 

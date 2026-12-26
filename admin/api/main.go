@@ -33,6 +33,7 @@ import (
 	"github.com/eetr-ai/home-lab/admin/api/internal/helm"
 	httpx "github.com/eetr-ai/home-lab/admin/api/internal/http"
 	"github.com/eetr-ai/home-lab/admin/api/internal/kube"
+	"github.com/eetr-ai/home-lab/admin/api/internal/mcp"
 	"github.com/eetr-ai/home-lab/admin/api/internal/mongo"
 	"github.com/eetr-ai/home-lab/admin/api/internal/nsenrol"
 	"github.com/eetr-ai/home-lab/admin/api/internal/nspolicy"
@@ -175,13 +176,55 @@ func run(logger *slog.Logger) error {
 	health.New().Register(root)
 	openapi.New().Register(root)
 	root.Handle("/api/", auth.Middleware(verifier)(api))
-
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = defaultPort
+	if err := registerMCP(ctx, root, api, logger); err != nil {
+		return err
 	}
 
-	return httpx.Serve(ctx, ":"+port, root, logger)
+	return httpx.Serve(ctx, ":"+envOr("PORT", defaultPort), root, logger)
+}
+
+// registerMCP serves the API's tools to agents when it is told its own public URL.
+//
+// On the root mux, beside /api rather than under it, because it does its own
+// authentication: its tokens name a different audience. That is why it has a
+// verifier of its own, and it is what keeps a panel token from working there and
+// an agent's token from working here.
+//
+// It is handed the inner mux, so a tool's request arrives past the middleware with
+// the caller this endpoint verified.
+func registerMCP(ctx context.Context, root *stdhttp.ServeMux, api stdhttp.Handler, logger *slog.Logger) error {
+	resource := os.Getenv("ADMIN_MCP_RESOURCE_URL")
+	if resource == "" {
+		logger.Warn("ADMIN_MCP_RESOURCE_URL is unset; the MCP endpoint is not served")
+		return nil
+	}
+	issuer := os.Getenv("ADMIN_OIDC_ISSUER")
+
+	discoveryCtx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+	defer cancel()
+	verifier, err := auth.NewOIDCVerifier(discoveryCtx, issuer, resource)
+	if err != nil {
+		return err
+	}
+
+	allowed := splitList(os.Getenv("ADMIN_WRITE_EMAILS"))
+	if len(allowed) == 0 {
+		logger.Warn("ADMIN_WRITE_EMAILS is empty; nobody may use the MCP endpoint")
+	}
+
+	handler, err := mcp.NewHandler(mcp.Config{
+		ResourceURL:   resource,
+		Issuer:        issuer,
+		AllowedEmails: allowed,
+		OwnNamespace:  os.Getenv("POD_NAMESPACE"),
+	}, verifier, api, logger)
+	if err != nil {
+		return err
+	}
+	handler.Register(root)
+	logger.Info("serving the MCP endpoint", slog.String("resource", resource),
+		slog.Int("allowed", len(allowed)))
+	return nil
 }
 
 // registerPostgres wires the PostgreSQL slice when a connection string is set.

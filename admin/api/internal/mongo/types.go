@@ -1,5 +1,12 @@
 package mongo
 
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
 // Server describes the database server itself, as opposed to anything on it.
 type Server struct {
 	// Version is the server's own version string, e.g. "18.1".
@@ -75,6 +82,11 @@ type UpdateUserRequest struct {
 	Password string `json:"password,omitempty"`
 }
 
+// SetPasswordRequest is a new password for a user, and nothing else about it.
+type SetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
 // FindRequest asks for documents from one collection.
 //
 // A find, not a command. Filter, projection and sort are the parts of a query an
@@ -86,10 +98,58 @@ type FindRequest struct {
 	Filter map[string]any `json:"filter,omitempty"`
 	// Projection selects fields. Empty returns whole documents.
 	Projection map[string]any `json:"projection,omitempty"`
-	// Sort orders the results, e.g. {"createdAt": -1}.
-	Sort map[string]any `json:"sort,omitempty"`
+	// Sort orders the results, e.g. {"createdAt": -1}. With several fields, the
+	// first one written decides and the next breaks its ties.
+	Sort SortKeys `json:"sort,omitempty" swaggertype:"object"`
 	// Limit caps the documents returned, up to the server-side maximum.
 	Limit int64 `json:"limit,omitempty"`
+}
+
+// SortKeys is a sort document with its fields in the order they were written.
+//
+// Decoding it into a map would lose that order, and the order is what a compound
+// sort means: by priority and then date is a different answer from by date and
+// then priority.
+type SortKeys []SortKey
+
+// SortKey is one field of a sort. Direction is 1 or -1, or a document such as
+// {"$meta": "textScore"}.
+type SortKey struct {
+	Field     string
+	Direction any
+}
+
+// UnmarshalJSON reads a JSON object, keeping its fields in order.
+func (k *SortKeys) UnmarshalJSON(raw []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	opening, err := decoder.Token()
+	if err != nil {
+		return fmt.Errorf("read the sort: %w", err)
+	}
+	if opening == nil {
+		*k = nil
+		return nil
+	}
+	if opening != json.Delim('{') {
+		return errors.New("the sort must be an object")
+	}
+
+	keys := SortKeys{}
+	for decoder.More() {
+		field, err := decoder.Token()
+		if err != nil {
+			return fmt.Errorf("read a sort field: %w", err)
+		}
+		var direction any
+		if err := decoder.Decode(&direction); err != nil {
+			return fmt.Errorf("read a sort direction: %w", err)
+		}
+		// Between a brace and a colon the decoder only ever yields a string.
+		name, _ := field.(string)
+		keys = append(keys, SortKey{Field: name, Direction: direction})
+	}
+	*k = keys
+	return nil
 }
 
 // FindResult is what a find returned.

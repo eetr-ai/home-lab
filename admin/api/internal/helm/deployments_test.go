@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -524,6 +526,28 @@ func TestReadDeploymentReportsAFailedReleaseRead(t *testing.T) {
 	}
 	if detail.Release != nil {
 		t.Error("no release should be reported when it could not be read")
+	}
+}
+
+// A long history of values can be left out of the answer, and the current ones
+// cannot: they are what an edit starts from.
+func TestReadDeploymentCanLeaveOutOlderValues(t *testing.T) {
+	for query, wantOlder := range map[string]bool{"": true, "?currentValuesOnly=true": false} {
+		store := newFakeStore()
+		store.seed(Deployment{ID: "d1", Namespace: "apps", ReleaseName: "podinfo"},
+			DeploymentVersion{Version: 1, ValuesYAML: "then: 1"}, DeploymentVersion{Version: 2, ValuesYAML: "now: 1"})
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/helm/deployments/d1"+query, nil)
+		request.SetPathValue("id", "d1")
+		answer := httptest.NewRecorder()
+		NewHandler(newDeploymentService(newFakeRepo(), store)).readDeployment(answer, request)
+
+		body := answer.Body.String()
+		if answer.Code != http.StatusOK || !strings.Contains(body, "now: 1") || !strings.Contains(body, `"version":1`) {
+			t.Errorf("%q: answered %d %s", query, answer.Code, body)
+		}
+		if got := strings.Contains(body, "then: 1"); got != wantOlder {
+			t.Errorf("%q: older values present = %v, want %v", query, got, wantOlder)
+		}
 	}
 }
 

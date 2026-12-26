@@ -32,6 +32,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/postgres/roles", h.createRole)
 	mux.HandleFunc("DELETE /api/postgres/roles/{role}", h.dropRole)
 	mux.HandleFunc("PUT /api/postgres/roles/{role}", h.updateRole)
+	mux.HandleFunc("PUT /api/postgres/roles/{role}/password", h.setRolePassword)
 	mux.HandleFunc("PUT /api/postgres/databases/{database}", h.updateDatabase)
 	mux.HandleFunc("POST /api/postgres/databases/{database}/query", h.query)
 	mux.HandleFunc("POST /api/postgres/databases/{database}/execute", h.execute)
@@ -140,6 +141,37 @@ func (h *Handler) updateRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	role, err := h.service.UpdateRole(r.Context(), r.PathValue("role"), request)
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, role)
+}
+
+// setRolePassword replaces a role's password and nothing else.
+//
+//	@Summary		Set a role's password
+//	@Description	Only the password: the role's other settings are neither needed nor changed.
+//	@Description	It is converted to a SCRAM verifier before it reaches the server.
+//	@Tags			postgres
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			role	path		string						true	"Role name"
+//	@Param			request	body		postgres.SetPasswordRequest	true	"The new password"
+//	@Success		200		{object}	postgres.Role
+//	@Failure		400		{object}	http.ErrorBody
+//	@Failure		401		{object}	http.ErrorBody
+//	@Failure		403		{object}	http.ErrorBody
+//	@Failure		404		{object}	http.ErrorBody
+//	@Router			/api/postgres/roles/{role}/password [put]
+func (h *Handler) setRolePassword(w http.ResponseWriter, r *http.Request) {
+	var request SetPasswordRequest
+	if !httpx.DecodeJSON(w, r, &request) {
+		return
+	}
+
+	role, err := h.service.SetRolePassword(r.Context(), r.PathValue("role"), request)
 	if err != nil {
 		respondError(w, err)
 		return

@@ -28,6 +28,7 @@ type fakeRepo struct {
 	lastRoleRequest   CreateRoleRequest
 	lastExtension     string
 	lastRoleUpdate    UpdateRoleRequest
+	lastPassword      string
 	lastQuery         string
 	lastExecute       string
 	lastRelations     string
@@ -61,6 +62,12 @@ func (f *fakeRepo) AlterRole(_ context.Context, name string, req UpdateRoleReque
 	f.altered = append(f.altered, "role:"+name)
 	f.lastRoleUpdate = req
 	f.roles[name] = req.CanLogin
+	return f.err
+}
+
+func (f *fakeRepo) SetRolePassword(_ context.Context, name, password string) error {
+	f.altered = append(f.altered, "password:"+name)
+	f.lastPassword = password
 	return f.err
 }
 
@@ -525,6 +532,43 @@ func TestUpdateRoleValidation(t *testing.T) {
 			}
 			if repo.lastRoleUpdate != test.request {
 				t.Errorf("the request was reshaped: got %+v, want %+v", repo.lastRoleUpdate, test.request)
+			}
+		})
+	}
+}
+
+func TestSetRolePassword(t *testing.T) {
+	long := strings.Repeat("x", minPasswordLength)
+	tests := []struct {
+		name, role, password string
+		wantErr              error
+	}{
+		{name: "a role that logs in", role: "app", password: long},
+		{name: "a short password", role: "app", password: long[1:], wantErr: ErrWeakPassword},
+		{name: "no password", role: "app", wantErr: ErrWeakPassword},
+		{name: "a role that cannot log in", role: "reporting", password: long, wantErr: ErrInvalidName},
+		{name: "the panel's own role", role: "ADMIN", password: long, wantErr: ErrProtected},
+		{name: "a superuser", role: "other_admin", password: long, wantErr: ErrProtected},
+		{name: "one of PostgreSQL's own roles", role: "pg_monitor", password: long, wantErr: ErrProtected},
+		{name: "a role that does not exist", role: "absent", password: long, wantErr: ErrNotFound},
+		{name: "an unsafe name", role: `x"; --`, password: long, wantErr: ErrInvalidName},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			repo.roles["app"], repo.roles["other_admin"], repo.superusers["other_admin"] = true, true, true
+			role, err := NewService(repo).SetRolePassword(t.Context(), test.role, SetPasswordRequest{Password: test.password})
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("error = %v, want %v", err, test.wantErr)
+			}
+			if test.wantErr != nil {
+				if len(repo.altered) != 0 {
+					t.Errorf("a refused change still reached the server: %v", repo.altered)
+				}
+				return
+			}
+			if role.Name != "app" || repo.lastPassword != long || len(repo.altered) != 1 {
+				t.Errorf("got %+v after %v", role, repo.altered)
 			}
 		})
 	}

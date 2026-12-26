@@ -49,6 +49,7 @@ type repository interface {
 	DropUser(ctx context.Context, database, name string) error
 	UserExists(ctx context.Context, database, name string) (bool, error)
 	UpdateUser(ctx context.Context, database, name string, req UpdateUserRequest) error
+	SetUserPassword(ctx context.Context, database, name, password string) error
 	CurrentUser(ctx context.Context) (string, error)
 
 	Find(ctx context.Context, database string, req FindRequest) (FindResult, error)
@@ -298,17 +299,8 @@ func (s *Service) UpdateUser(
 		return User{}, err
 	}
 
-	current, err := s.repo.CurrentUser(ctx)
-	if err != nil {
+	if err := s.refuseOwnAccount(ctx, name); err != nil {
 		return User{}, err
-	}
-	// EqualFold, matching the drop path a few functions up. The same invariant
-	// spelled two ways in one file is how a name differing only in case ends up
-	// refused by one and accepted by the other.
-	if strings.EqualFold(current, name) {
-		return User{}, fmt.Errorf(
-			"%w: %q is the account the panel connects as; changing it here could lock the panel out",
-			ErrProtected, name)
 	}
 
 	exists, err := s.repo.UserExists(ctx, database, name)
@@ -323,6 +315,61 @@ func (s *Service) UpdateUser(
 		return User{}, err
 	}
 	return User{Name: name, Database: database, Roles: req.Roles}, nil
+}
+
+// SetUserPassword replaces a user's password and leaves its roles alone.
+//
+// UpdateUser takes the whole role set, so a caller with only a password would
+// have to read the roles and send them back, undoing whatever somebody else
+// changed in between.
+func (s *Service) SetUserPassword(
+	ctx context.Context, database, name string, req SetPasswordRequest,
+) (User, error) {
+	if err := validateDatabaseName(database); err != nil {
+		return User{}, err
+	}
+	if err := validateUserName(name); err != nil {
+		return User{}, err
+	}
+	if len(req.Password) < minPasswordLength {
+		return User{}, fmt.Errorf("%w: a password must be at least %d characters",
+			ErrWeakPassword, minPasswordLength)
+	}
+	if err := s.refuseOwnAccount(ctx, name); err != nil {
+		return User{}, err
+	}
+
+	users, err := s.repo.ListUsers(ctx, database)
+	if err != nil {
+		return User{}, err
+	}
+	for _, user := range users {
+		if user.Name != name {
+			continue
+		}
+		if err := s.repo.SetUserPassword(ctx, database, name, req.Password); err != nil {
+			return User{}, err
+		}
+		return user, nil
+	}
+	return User{}, fmt.Errorf("%w: no user named %q in %q", ErrNotFound, name, database)
+}
+
+// refuseOwnAccount stops a change to the account the panel connects as.
+func (s *Service) refuseOwnAccount(ctx context.Context, name string) error {
+	current, err := s.repo.CurrentUser(ctx)
+	if err != nil {
+		return err
+	}
+	// EqualFold, matching the drop path a few functions up. The same invariant
+	// spelled two ways in one file is how a name differing only in case ends up
+	// refused by one and accepted by the other.
+	if strings.EqualFold(current, name) {
+		return fmt.Errorf(
+			"%w: %q is the account the panel connects as; changing it here could lock the panel out",
+			ErrProtected, name)
+	}
+	return nil
 }
 
 // Find returns documents from one collection.
@@ -356,8 +403,10 @@ func (s *Service) Find(ctx context.Context, database string, req FindRequest) (F
 	if err := refuseJavaScript(req.Filter); err != nil {
 		return FindResult{}, err
 	}
-	if err := refuseJavaScript(req.Sort); err != nil {
-		return FindResult{}, err
+	for _, key := range req.Sort {
+		if err := refuseJavaScript(map[string]any{key.Field: key.Direction}); err != nil {
+			return FindResult{}, err
+		}
 	}
 	if err := refuseJavaScript(req.Projection); err != nil {
 		return FindResult{}, err

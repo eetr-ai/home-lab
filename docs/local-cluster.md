@@ -44,10 +44,13 @@ task cluster:delete   # remove it all, data included
    - no agent or console; Redis is the platform chart's own template, applied on its own into `platform-system`
    - Helm deployments switched on, with the panel's database on the local
      PostgreSQL
-5. Forwards `http://localhost:3000` to the panel in the background.
-   `task cluster:stop` ends it.
+5. Forwards `http://localhost:3000` to the panel and `http://localhost:8090` to the
+   API in the background. `task cluster:stop` ends both.
 
-The generated passwords, the kubeconfig and the port-forward's pid and log live
+The API is forwarded for its MCP endpoint, `http://localhost:8090/mcp`. Only the
+addresses in `ADMIN_WRITE_EMAILS` in `admin/.env` may use it.
+
+The generated passwords, the kubeconfig and the port-forwards' pids and logs live
 in a state directory outside the repository. It is the first of these that
 applies:
 
