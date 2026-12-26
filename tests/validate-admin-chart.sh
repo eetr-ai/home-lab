@@ -193,20 +193,29 @@ fi
 # The one part of the API that is published is the MCP endpoint, which
 # authenticates and authorizes its own callers. Every path that reaches admin-api
 # is listed here with its match type, so a prefix, or a path added beside these,
-# fails: `PathPrefix /mcp` would be harmless today and `PathPrefix /` would not. A
-# match without a path, or a rule without a match, means `PathPrefix /` too, so
-# those are listed rather than passed over.
+# fails: `PathPrefix /mcp` would be harmless today and `PathPrefix /` would not.
+#
+# Whatever a match leaves out is read as the Gateway API's default, which is
+# `PathPrefix /`, and so is a rule with no match or one written in a shape this does
+# not follow. A rule counts if it names admin-api anywhere outside its matches,
+# whatever order its keys are in.
 api_paths=$(awk '
-  /^    - / { count = 0; matching = 0 }
-  /^    - matches:/ { matching = 1; next }
-  /^      [a-zA-Z]/ { matching = 0 }
-  matching && /^        - / { paths[++count] = "everything" }
-  matching && /^            type: / { type = $2 }
-  matching && /^            value: / { paths[count] = type " " $2 }
-  /^        - name: admin-api$/ {
-    if (count == 0) print "everything"
-    for (i = 1; i <= count; i++) print paths[i]
-  }' <<<"$routes")
+  function flush(  i) {
+    if (reaches && count == 0) print "PathPrefix /"
+    if (reaches) for (i = 1; i <= count; i++) print type[i] " " value[i]
+    reaches = 0; count = 0; section = ""; part = ""
+  }
+  /^ *#/ { next }
+  /^ ? ?[^ ]/ { flush(); rules = ($1 == "rules:"); next }
+  !rules { next }
+  /^    - / { flush(); sub(/^    - /, "      ") }
+  /^      [a-zA-Z]/ { section = $1 }
+  section != "matches:" { if ($0 ~ /name: "?admin-api"? *([,}]|$)/) reaches = 1; next }
+  /^        - / { count++; type[count] = "PathPrefix"; value[count] = "/"; sub(/^        - /, "          ") }
+  /^          [a-zA-Z]/ { part = $1 }
+  part == "path:" && /^            type: / { type[count] = $2 }
+  part == "path:" && /^            value: / { value[count] = $2 }
+  END { flush() }' <<<"$routes")
 expected_api_paths='Exact /mcp
 Exact /.well-known/oauth-protected-resource/mcp
 Exact /.well-known/oauth-protected-resource'
