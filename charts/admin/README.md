@@ -603,6 +603,8 @@ lab. Three exact paths go straight to the API, and no others do: `/mcp`,
 If Cloudflare Access is in front of the hostname, it needs a bypass for those three
 paths. An agent cannot answer an Access challenge.
 
+The [agent guide](../../docs/mcp.md) covers connecting one and what it can do.
+
 `admin.api.route.enabled` is `false`, and it stays that way until something needs
 the rest of the API from outside the cluster. The panel does not: its server talks
 to the API over the cluster network, at `http://admin-api.admin.svc.cluster.local`.
