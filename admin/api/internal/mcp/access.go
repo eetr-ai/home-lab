@@ -208,10 +208,14 @@ func (g *gate) identify(ctx context.Context, rawToken string, expiry time.Time) 
 	return info, nil
 }
 
-// rawToken reads the credential the SDK's middleware has already accepted.
+// rawToken reads the credential the SDK's middleware has already accepted, split
+// the way it does, so that both see the same one.
 func rawToken(r *http.Request) string {
-	_, token, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
-	return strings.TrimSpace(token)
+	fields := strings.Fields(r.Header.Get("Authorization"))
+	if len(fields) != 2 {
+		return ""
+	}
+	return fields[1]
 }
 
 // subjectOf reads the caller off the token the middleware verified.

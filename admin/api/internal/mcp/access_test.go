@@ -178,3 +178,15 @@ func TestResourceURL(t *testing.T) {
 		})
 	}
 }
+
+// The SDK splits the header on any space, so a tab is a token it has accepted.
+func TestTheTokenLookedUpIsTheOneThatWasVerified(t *testing.T) {
+	for header, want := range map[string]string{
+		"Bearer good": "good", "Bearer\tgood": "good", "bearer  good ": "good", "Bearer": "", "": "",
+	} {
+		request := &http.Request{Header: http.Header{"Authorization": {header}}}
+		if got := rawToken(request); got != want {
+			t.Errorf("rawToken(%q) = %q, want %q", header, got, want)
+		}
+	}
+}
