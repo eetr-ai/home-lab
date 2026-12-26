@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.17.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.16.0...admin-v1.17.0) (2026-12-26)
+
+
+### Features
+
+* **admin-api:** let agents deploy Helm charts ([#180](https://github.com/eetr-ai/home-lab/issues/180)) ([6abc9b4](https://github.com/eetr-ai/home-lab/commit/6abc9b4fc522775b3b0837e79de9d3cc3713fd14))
+* **admin-api:** let agents manage databases, Secrets and namespaces ([#179](https://github.com/eetr-ai/home-lab/issues/179)) ([c506921](https://github.com/eetr-ai/home-lab/commit/c506921f041472d8f126757820e615bb21529892))
+* **admin-api:** let agents sign in over MCP and read the lab ([#178](https://github.com/eetr-ai/home-lab/issues/178)) ([d88a2a1](https://github.com/eetr-ai/home-lab/commit/d88a2a16fda1cd5e2429b13f97d588e6e8c6054d))
+
+
+### Bug Fixes
+
+* **admin:** update Next.js, Go and the panel's dependencies for security fixes ([#177](https://github.com/eetr-ai/home-lab/issues/177)) ([dd50ff1](https://github.com/eetr-ai/home-lab/commit/dd50ff1e18f2ad7ca7280af2836daca9db8cbc3e))
+
 ## [1.16.0](https://github.com/eetr-ai/home-lab/compare/admin-v1.15.0...admin-v1.16.0) (2026-12-17)
 
 
