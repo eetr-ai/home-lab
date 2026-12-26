@@ -185,10 +185,70 @@ fi
 # itself is a separate decision taken when something needs to call it.
 routes=$(awk '/^kind: HTTPRoute$/,/^---$/' "$output_file")
 grep -q 'name: admin-web' <<<"$routes"
-if grep -q 'name: admin-api' <<<"$routes"; then
+if grep -q '^  name: admin-api$' <<<"$routes"; then
   printf 'The admin API route must be disabled by default\n' >&2
   exit 1
 fi
+
+# The one part of the API that is published is the MCP endpoint, which
+# authenticates and authorizes its own callers. Every path that reaches admin-api
+# is listed here with its match type, so a prefix, or a path added beside these,
+# fails: `PathPrefix /mcp` would be harmless today and `PathPrefix /` would not.
+#
+# Whatever a match leaves out is read as the Gateway API's default, which is
+# `PathPrefix /`, and so is a rule with no match or one written in a shape this does
+# not follow. A rule counts if it names admin-api anywhere outside its matches,
+# whatever order its keys are in.
+api_paths=$(awk '
+  function flush(  i) {
+    if (reaches && count == 0) print "PathPrefix /"
+    if (reaches) for (i = 1; i <= count; i++) print type[i] " " value[i]
+    reaches = 0; count = 0; section = ""; part = ""
+  }
+  /^ *#/ { next }
+  /^ ? ?[^ ]/ { flush(); rules = ($1 == "rules:"); next }
+  !rules { next }
+  /^    - / { flush(); sub(/^    - /, "      ") }
+  /^      [a-zA-Z]/ { section = $1 }
+  section != "matches:" { if ($0 ~ /name: "?admin-api"? *([,}]|$)/) reaches = 1; next }
+  /^        - / { count++; type[count] = "PathPrefix"; value[count] = "/"; sub(/^        - /, "          ") }
+  /^          [a-zA-Z]/ { part = $1 }
+  part == "path:" && /^            type: / { type[count] = $2 }
+  part == "path:" && /^            value: / { value[count] = $2 }
+  END { flush() }' <<<"$routes")
+expected_api_paths='Exact /mcp
+Exact /.well-known/oauth-protected-resource/mcp
+Exact /.well-known/oauth-protected-resource'
+if [[ $api_paths != "$expected_api_paths" ]]; then
+  printf 'Only the MCP endpoint may reach the API from outside; these do:\n%s\n' "$api_paths" >&2
+  exit 1
+fi
+
+# Its tokens name its public URL, so the URL is derived from the hostname the
+# route is on, and the override replaces it rather than joining it.
+mcp_env() {
+  render --show-only templates/api/deployment.yaml "$@" |
+    awk '/- name: (ADMIN_MCP_RESOURCE_URL|ADMIN_WRITE_EMAILS)$/ { name = $3; getline; print name "=" $2 }'
+}
+if [[ $(mcp_env) != 'ADMIN_MCP_RESOURCE_URL="https://admin.example.invalid/mcp"' ]]; then
+  printf 'The MCP resource must follow admin.web.hostname, with no allowlist unless one is set:\n%s\n' \
+    "$(mcp_env)" >&2
+  exit 1
+fi
+overridden=$(mcp_env --set admin.api.mcp.resourceUrl=http://localhost:8090/mcp \
+  --set admin.web.writeEmails=operator@example.invalid)
+if [[ $overridden != 'ADMIN_MCP_RESOURCE_URL="http://localhost:8090/mcp"
+ADMIN_WRITE_EMAILS="operator@example.invalid"' ]]; then
+  printf 'The MCP resource override or the allowlist did not reach the API:\n%s\n' "$overridden" >&2
+  exit 1
+fi
+# An origin alone, or a trailing slash, would be a different audience.
+for wrong in https://admin.example.invalid https://admin.example.invalid/mcp/ admin.example.invalid/mcp; do
+  if render --set "admin.api.mcp.resourceUrl=${wrong}" >/dev/null 2>&1; then
+    printf 'admin.api.mcp.resourceUrl=%s must be refused\n' "$wrong" >&2
+    exit 1
+  fi
+done
 grep -q 'sectionName: websecure' <<<"$routes"
 
 # ...and the API route renders when asked for, attached to the same Gateway.

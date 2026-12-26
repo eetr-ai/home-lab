@@ -87,6 +87,21 @@ admin:
       issuer: https://auth.example.invalid
       audience: ""
 
+    # The MCP endpoint, which lets an agent such as Claude manage the lab as the
+    # person who signed it in. It is served on the panel's own hostname at /mcp,
+    # and it is the only part of the API that hostname reaches.
+    #
+    # Only the addresses in admin.web.writeEmails may use it, and an empty list
+    # means NOBODY -- not everybody, which is what it means for the panel. An
+    # agent registers itself with eetr-auth, so holding a token says only that
+    # someone may sign in there. Treat a place on that list as cluster-admin: it
+    # can install any chart.
+    mcp:
+      # The endpoint's public URL, which every token has to name. Empty derives
+      # https://<admin.web.hostname>/mcp, which is what a real install wants. The
+      # override is for a rig reached some other way, such as a port-forward.
+      resourceUrl: ""
+
     # The managed services. Each is served only when configured, so a panel with
     # no MongoDB answers 404 for those routes rather than pretending.
     #
@@ -433,6 +448,10 @@ admin:
     # operator who can sign in may write, which is right for a single operator —
     # eetr-auth already refuses anyone who has not been granted this client's
     # environment. Set it to hand someone the panel read-only.
+    #
+    # The MCP endpoint and the console read the same list more strictly. Empty
+    # always closes the MCP endpoint, and closes the console unless
+    # admin.console.allowAnyOperator says otherwise.
     writeEmails: ""
 
     # Both values seal or unlock something, so they come from a Secret created

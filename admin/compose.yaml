@@ -27,6 +27,10 @@ services:
     environment:
       ADMIN_OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in admin/.env}
       ADMIN_OIDC_AUDIENCE: ${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in admin/.env}
+      # The MCP endpoint, on this service's published port. Only the addresses in
+      # ADMIN_WRITE_EMAILS may use it, and while that is empty nobody may.
+      ADMIN_MCP_RESOURCE_URL: http://localhost:8090/mcp
+      ADMIN_WRITE_EMAILS: ${ADMIN_WRITE_EMAILS:-}
       ADMIN_POSTGRES_DSN: ${ADMIN_POSTGRES_DSN:-}
       ADMIN_MONGO_URI: ${ADMIN_MONGO_URI:-}
       ADMIN_KUBERNETES_DISABLED: ${ADMIN_KUBERNETES_DISABLED:-true}
