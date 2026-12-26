@@ -87,6 +87,10 @@ type credentialResult struct {
 // be known in advance is checked first, while there is nothing to undo; then the
 // password takes effect; then it is saved. A failure at the last step leaves a
 // login whose password nobody has, and the error says so and how to repair it.
+//
+// Two calls for one login at the same moment can finish these steps in a
+// different order, and leave the Secret with the password that lost. Ordering
+// them would take a lock the replicas share; rotating once more repairs it.
 func issue(ctx context.Context, api *backend, p plan,
 	apply func(ctx context.Context, password string) (json.RawMessage, error),
 ) (credentialResult, error) {

@@ -60,6 +60,37 @@ func alterRoleStatement(name string, req UpdateRoleRequest) (string, error) {
 	return statement + " PASSWORD " + quotedVerifier, nil
 }
 
+// SetRolePassword replaces a role's password and touches nothing else.
+func (r *Repository) SetRolePassword(ctx context.Context, name, password string) error {
+	statement, err := rolePasswordStatement(name, password)
+	if err != nil {
+		return err
+	}
+	// It carries a SCRAM verifier, so it must not reach a log, as in AlterRole.
+	if _, err := r.pool.Exec(ctx, statement); err != nil {
+		return fmt.Errorf("set the password of role %q: %w", name, err)
+	}
+	return nil
+}
+
+// rolePasswordStatement names no other attribute, and ALTER ROLE leaves alone
+// the ones that are not named.
+func rolePasswordStatement(name, password string) (string, error) {
+	quotedName, err := quoteIdentifier(name)
+	if err != nil {
+		return "", err
+	}
+	verifier, err := scramVerifier(password)
+	if err != nil {
+		return "", err
+	}
+	quotedVerifier, err := quoteLiteral(verifier)
+	if err != nil {
+		return "", err
+	}
+	return "ALTER ROLE " + quotedName + " WITH PASSWORD " + quotedVerifier, nil
+}
+
 func booleanAttribute(enabled bool, whenTrue, whenFalse string) string {
 	if enabled {
 		return whenTrue

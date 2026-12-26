@@ -32,6 +32,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/mongo/databases/{database}/users", h.createUser)
 	mux.HandleFunc("DELETE /api/mongo/databases/{database}/users/{user}", h.dropUser)
 	mux.HandleFunc("PUT /api/mongo/databases/{database}/users/{user}", h.updateUser)
+	mux.HandleFunc("PUT /api/mongo/databases/{database}/users/{user}/password", h.setUserPassword)
 	mux.HandleFunc("POST /api/mongo/databases/{database}/find", h.find)
 }
 
@@ -292,6 +293,38 @@ func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := h.service.UpdateUser(r.Context(),
+		r.PathValue("database"), r.PathValue("user"), request)
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, user)
+}
+
+// setUserPassword replaces a user's password and nothing else.
+//
+//	@Summary		Set a user's password
+//	@Description	Only the password: the user's roles are neither needed nor changed.
+//	@Tags			mongo
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			database	path		string						true	"Database the user belongs to"
+//	@Param			user		path		string						true	"User name"
+//	@Param			request		body		mongo.SetPasswordRequest	true	"The new password"
+//	@Success		200			{object}	mongo.User
+//	@Failure		400			{object}	http.ErrorBody
+//	@Failure		401			{object}	http.ErrorBody
+//	@Failure		403			{object}	http.ErrorBody
+//	@Failure		404			{object}	http.ErrorBody
+//	@Router			/api/mongo/databases/{database}/users/{user}/password [put]
+func (h *Handler) setUserPassword(w http.ResponseWriter, r *http.Request) {
+	var request SetPasswordRequest
+	if !httpx.DecodeJSON(w, r, &request) {
+		return
+	}
+
+	user, err := h.service.SetUserPassword(r.Context(),
 		r.PathValue("database"), r.PathValue("user"), request)
 	if err != nil {
 		respondError(w, err)

@@ -28,8 +28,7 @@ type effect int
 const (
 	// reads changes nothing.
 	reads effect = iota
-	// adds brings something into existence, or changes it in a way that is as easy
-	// to change back.
+	// adds brings something into existence, and replaces nothing that was there.
 	adds
 	// destroys removes or replaces something, or could.
 	destroys

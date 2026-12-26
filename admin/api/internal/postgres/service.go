@@ -59,6 +59,7 @@ type repository interface {
 	CurrentRole(ctx context.Context) (string, error)
 
 	AlterRole(ctx context.Context, name string, req UpdateRoleRequest) error
+	SetRolePassword(ctx context.Context, name, password string) error
 	AlterDatabaseOwner(ctx context.Context, name, owner string) error
 
 	ListExtensions(ctx context.Context, database string) ([]Extension, error)
@@ -292,6 +293,52 @@ func (s *Service) UpdateRole(ctx context.Context, name string, req UpdateRoleReq
 		return Role{}, err
 	}
 
+	if _, err := s.changeableRole(ctx, name); err != nil {
+		return Role{}, err
+	}
+
+	if err := s.repo.AlterRole(ctx, name, req); err != nil {
+		return Role{}, err
+	}
+	return Role{
+		Name:              name,
+		CanLogin:          req.CanLogin,
+		CanCreateDatabase: req.CanCreateDatabase,
+		CanCreateRole:     req.CanCreateRole,
+		ConnectionLimit:   req.ConnectionLimit,
+	}, nil
+}
+
+// SetRolePassword replaces a role's password and leaves the rest of it alone.
+//
+// UpdateRole takes the whole state, so a caller with only a password would have
+// to read the other settings and send them back, undoing whatever somebody else
+// changed in between.
+func (s *Service) SetRolePassword(ctx context.Context, name string, req SetPasswordRequest) (Role, error) {
+	if err := validateRoleUpdate(name, UpdateRoleRequest{
+		CanLogin: true, ConnectionLimit: unlimitedConnections, Password: req.Password,
+	}); err != nil {
+		return Role{}, err
+	}
+	if req.Password == "" {
+		return Role{}, fmt.Errorf("%w: a password must be at least %d characters",
+			ErrWeakPassword, minPasswordLength)
+	}
+	role, err := s.changeableRole(ctx, name)
+	if err != nil {
+		return Role{}, err
+	}
+	if !role.CanLogin {
+		return Role{}, fmt.Errorf("%w: a role that cannot log in has no use for a password", ErrInvalidName)
+	}
+	if err := s.repo.SetRolePassword(ctx, name, req.Password); err != nil {
+		return Role{}, err
+	}
+	return role, nil
+}
+
+// changeableRole returns a role this panel may change, or why it may not.
+func (s *Service) changeableRole(ctx context.Context, name string) (Role, error) {
 	current, err := s.repo.CurrentRole(ctx)
 	if err != nil {
 		return Role{}, err
@@ -325,17 +372,7 @@ func (s *Service) UpdateRole(ctx context.Context, name string, req UpdateRoleReq
 				"saving would silently remove it",
 			ErrProtected, name)
 	}
-
-	if err := s.repo.AlterRole(ctx, name, req); err != nil {
-		return Role{}, err
-	}
-	return Role{
-		Name:              name,
-		CanLogin:          req.CanLogin,
-		CanCreateDatabase: req.CanCreateDatabase,
-		CanCreateRole:     req.CanCreateRole,
-		ConnectionLimit:   req.ConnectionLimit,
-	}, nil
+	return existing, nil
 }
 
 // UpdateDatabase reassigns a database to another role.

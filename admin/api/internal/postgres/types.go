@@ -90,6 +90,11 @@ type UpdateRoleRequest struct {
 	Password string `json:"password,omitempty"`
 }
 
+// SetPasswordRequest is a new password for a role, and nothing else about it.
+type SetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
 // UpdateDatabaseRequest is the desired state of a database.
 //
 // Only the owner. Encoding cannot be changed after creation, and the name would
