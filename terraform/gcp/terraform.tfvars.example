@@ -18,3 +18,9 @@ panel_origin = "https://admin.example.invalid"
 # pipeline.md), then set both. The id is in the URL of the deployment's page.
 # deploy_admin   = true
 # admin_chart_id = "00000000-0000-0000-0000-000000000000"
+
+# Build a blog from a repository of its own and roll it out on every push to main.
+# Leave these out to create nothing; leave only the id out to publish and not deploy.
+# blog_owner    = "YOUR_GITHUB_USER"
+# blog_repo     = "blog"
+# blog_chart_id = "00000000-0000-0000-0000-000000000000"

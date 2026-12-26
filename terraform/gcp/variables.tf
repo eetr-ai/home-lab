@@ -95,3 +95,31 @@ variable "picker_extra_origins" {
     error_message = "Each of picker_extra_origins must be a scheme and a host, with no path and no trailing slash."
   }
 }
+
+variable "blog_owner" {
+  description = "Owner of the repository the operator's blog is built from. Only read when blog_repo is set."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.blog_repo == "" || var.blog_owner != ""
+    error_message = "blog_owner must be set whenever blog_repo is."
+  }
+}
+
+variable "blog_repo" {
+  description = "Repository the operator's blog is built from. Empty, the default, creates none of its resources."
+  type        = string
+  default     = ""
+}
+
+variable "blog_chart_id" {
+  description = "The panel deployment each build of the blog is rolled out to: the id in the URL of its page under Helm > Deployments. Empty publishes the image and deploys nothing."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.blog_chart_id == "" || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.blog_chart_id))
+    error_message = "blog_chart_id must be the deployment's id, a UUID."
+  }
+}

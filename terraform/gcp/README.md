@@ -41,6 +41,7 @@ terraform -chdir=terraform/gcp apply
 | `google_service_account.build` | The identity Cloud Build runs as; writes to the repository and its own logs |
 | `google_service_account.puller` | Read-only; the identity behind the cluster's image pull secret |
 | `google_cloudbuild_trigger.admin_publish` | Runs `cloudbuild.yaml` on tags matching `^admin-v.*$` |
+| `google_cloudbuild_trigger.blog_publish` | Optional: builds and deploys the operator's blog on every push to its `main` |
 
 Both registry roles are bound to the repository rather than the project, so
 neither account has any standing in a registry it should not touch. The puller's
@@ -65,6 +66,22 @@ Naming the service account matters: it makes the manual path run as the identity
 the trigger uses, rather than as the broader default. That is also why the module
 grants it read access to Cloud Build's staging bucket — a build running as its own
 account otherwise cannot read the source archive `gcloud` just uploaded for it.
+
+## The blog
+
+Set `blog_owner`, `blog_repo` and `blog_chart_id` to have a blog built from its own
+repository and rolled out on every push to `main`. Left empty, none of it exists.
+
+Select that repository in the Cloud Build GitHub App before applying. The apply
+creates an empty `blog-openrouter-api-key` secret; add the key to it by hand, so it
+never passes through state:
+
+```bash
+gcloud secrets versions add blog-openrouter-api-key --data-file=-
+```
+
+The build account also has to be able to read the panel's pipeline key, which is
+granted by hand along with that key.
 
 ## State and secrets
 
