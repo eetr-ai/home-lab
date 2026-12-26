@@ -180,6 +180,17 @@
                 }
               }
             },
+            "mcp": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "resourceUrl": {
+                  "type": "string",
+                  "pattern": "^$|^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/mcp$",
+                  "description": "The public URL of the MCP endpoint, exactly as a client reaches it: an origin followed by /mcp. Empty derives https://<admin.web.hostname>/mcp."
+                }
+              }
+            },
             "image": {
               "$ref": "#/$defs/image"
             },
