@@ -22,6 +22,9 @@ type postgresQueryInput struct {
 func registerPostgresTools(t *toolset) {
 	registerPostgresReads(t)
 	registerPostgresInspection(t)
+	registerPostgresDatabaseChanges(t)
+	registerPostgresRoleChanges(t)
+	registerPostgresRemovals(t)
 }
 
 func registerPostgresReads(t *toolset) {

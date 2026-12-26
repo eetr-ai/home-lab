@@ -4,6 +4,7 @@ import "context"
 
 func registerSecretTools(t *toolset) {
 	registerSecretReads(t)
+	registerSecretChanges(t)
 }
 
 func registerSecretReads(t *toolset) {
