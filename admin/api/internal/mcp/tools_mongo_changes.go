@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 )
 
@@ -109,7 +108,7 @@ func registerMongoUserChanges(t *toolset) {
 		name:        "mongo_set_roles",
 		title:       "Set a MongoDB user's roles",
 		description: "Replaces the whole set of roles a user has. Its password is unchanged.",
-		effect:      adds,
+		effect:      destroys,
 		target:      func(in mongoSetRolesInput) string { return named(in.Database, in.User) },
 		run: func(ctx context.Context, in mongoSetRolesInput) (any, error) {
 			return t.api.send(ctx, request{
@@ -188,36 +187,15 @@ func createMongoUser(ctx context.Context, api *backend, in mongoCreateUserInput)
 	})
 }
 
-// rotateMongoPassword sends the user's current roles back with the new password,
-// because an update replaces them.
 func rotateMongoPassword(ctx context.Context, api *backend, in mongoRotateInput) (any, error) {
 	p, err := planCredential(ctx, api, in.Credential, login{user: in.User, database: in.Database})
 	if err != nil {
 		return nil, err
 	}
-
-	// Read last, so that a role somebody has just taken away is not given back.
-	raw, err := api.get(ctx, mongoDatabaseRoute+"/users", in.Database)
-	if err != nil {
-		return nil, err
-	}
-	var users []struct {
-		Name  string      `json:"name"`
-		Roles []mongoRole `json:"roles"`
-	}
-	if err := json.Unmarshal(raw, &users); err != nil {
-		return nil, fmt.Errorf("read the users: %w", err)
-	}
-	for _, user := range users {
-		if user.Name != in.User {
-			continue
-		}
-		return issue(ctx, api, p, func(ctx context.Context, password string) (json.RawMessage, error) {
-			return api.send(ctx, request{
-				method: http.MethodPut, route: mongoUserRoute, args: []string{in.Database, in.User},
-				body: map[string]any{fieldRoles: user.Roles, fieldPassword: password},
-			})
+	return issue(ctx, api, p, func(ctx context.Context, password string) (json.RawMessage, error) {
+		return api.send(ctx, request{
+			method: http.MethodPut, route: mongoUserRoute + "/password", args: []string{in.Database, in.User},
+			body: map[string]any{fieldPassword: password},
 		})
-	}
-	return nil, fmt.Errorf("there is no user named %q in %q", in.User, in.Database)
+	})
 }

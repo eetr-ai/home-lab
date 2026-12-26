@@ -58,6 +58,9 @@ specific to agents:
 If a login was created but its Secret could not be written, nobody has the password.
 The error says so. Fix the cause and rotate the password into the same Secret.
 
+Do not rotate one login twice at the same moment: the Secret can end up with the
+password that lost. Rotating once more repairs it.
+
 ## What you are trusting it with
 
 - **Access here is close to cluster-admin.** Whoever can install any chart can run

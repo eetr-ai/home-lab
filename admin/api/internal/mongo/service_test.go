@@ -26,6 +26,7 @@ type fakeRepo struct {
 	err     error
 
 	lastUserUpdate UpdateUserRequest
+	lastPassword   string
 	lastFind       string
 	findResult     FindResult
 }
@@ -118,6 +119,12 @@ func (f *fakeRepo) UserExists(_ context.Context, database, name string) (bool, e
 func (f *fakeRepo) UpdateUser(_ context.Context, database, name string, req UpdateUserRequest) error {
 	f.updated = append(f.updated, database+"."+name)
 	f.lastUserUpdate = req
+	return f.err
+}
+
+func (f *fakeRepo) SetUserPassword(_ context.Context, database, name, password string) error {
+	f.updated = append(f.updated, database+"."+name)
+	f.lastPassword = password
 	return f.err
 }
 
@@ -425,6 +432,39 @@ func TestUpdateUserValidation(t *testing.T) {
 			if !reflect.DeepEqual(repo.lastUserUpdate, test.request) {
 				t.Errorf("the request was reshaped: got %+v, want %+v",
 					repo.lastUserUpdate, test.request)
+			}
+		})
+	}
+}
+
+func TestSetUserPassword(t *testing.T) {
+	long := strings.Repeat("x", minPasswordLength)
+	tests := []struct {
+		name, user, password string
+		wantErr              error
+	}{
+		{name: "a user", user: "app_user", password: long},
+		{name: "a short password", user: "app_user", password: long[1:], wantErr: ErrWeakPassword},
+		{name: "no password", user: "app_user", wantErr: ErrWeakPassword},
+		{name: "the panel's own account", user: "ROOT_account", password: long, wantErr: ErrProtected},
+		{name: "a user that does not exist", user: "absent", password: long, wantErr: ErrNotFound},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			repo.users["admin"]["app_user"] = true
+			user, err := NewService(repo).SetUserPassword(t.Context(), "admin", test.user, SetPasswordRequest{Password: test.password})
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("error = %v, want %v", err, test.wantErr)
+			}
+			if test.wantErr != nil {
+				if len(repo.updated) != 0 {
+					t.Errorf("a refused change still reached the server: %v", repo.updated)
+				}
+				return
+			}
+			if user.Name != "app_user" || repo.lastPassword != long || len(repo.updated) != 1 {
+				t.Errorf("got %+v after %v", user, repo.updated)
 			}
 		})
 	}

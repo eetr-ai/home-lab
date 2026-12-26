@@ -30,11 +30,8 @@ var labReads = map[string]string{
 	"GET /api/secret-values":                     `{"value":"` + minted + `"}`,
 	"GET /api/kubernetes/namespaces/app":         `{"helmManaged":true}`,
 	"GET /api/kubernetes/namespaces/app/secrets": `[]`,
-	"GET /api/postgres/roles": `[{"name":"app_user","canLogin":true,"canCreateDatabase":true,"connectionLimit":7},
-		{"name":"a_group","canLogin":false,"connectionLimit":-1}]`,
-	"GET /api/helm/deployments/id-1":     `{"namespace":"app","releaseName":"web"}`,
-	"GET /api/helm/deployments/own":      `{"namespace":"panel","releaseName":"home-lab-admin"}`,
-	"GET /api/mongo/databases/app/users": `[{"name":"app_user","roles":[{"name":"readWrite","database":"app"}]}]`,
+	"GET /api/helm/deployments/id-1":             `{"namespace":"app","releaseName":"web"}`,
+	"GET /api/helm/deployments/own":              `{"namespace":"panel","releaseName":"home-lab-admin"}`,
 }
 
 func (l *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +65,7 @@ const (
 	appSecrets  = "/api/kubernetes/namespaces/app/secrets" //nolint:gosec // a path, not a credential
 	theSecret   = appSecrets + "/app-user-credentials"
 	createRole  = "POST /api/postgres/roles"
-	updateRole  = "PUT /api/postgres/roles/app_user"
+	rotateRole  = "PUT /api/postgres/roles/app_user/password"
 	readSecrets = "GET " + appSecrets
 )
 
@@ -117,7 +114,7 @@ func TestIssuingACredentialSavesItAndSaysNothingOfIt(t *testing.T) {
 				"credential": map[string]any{"namespace": "app", "databaseKey": "db"}},
 			saved: map[string]any{"overwrite": false,
 				"data": map[string]any{"username": "app_user", "password": minted, "db": "app"}}},
-		{name: "a rotated role", tool: "postgres_rotate_password", login: updateRole, secret: "PATCH " + theSecret,
+		{name: "a rotated role", tool: "postgres_rotate_password", login: rotateRole, secret: "PATCH " + theSecret,
 			existing: `[{"name":"app-user-credentials","keys":["password","other"],"removable":true}]`,
 			args:     map[string]any{"role": "app_user", "credential": map[string]any{"namespace": "app"}},
 			saved: map[string]any{"replace": map[string]any{"password": minted},
@@ -129,7 +126,7 @@ func TestIssuingACredentialSavesItAndSaysNothingOfIt(t *testing.T) {
 			saved: map[string]any{"overwrite": false,
 				"data": map[string]any{"username": "app_user", "password": minted}}},
 		{name: "a rotated user with no Secret yet", tool: "mongo_rotate_password",
-			login: "PUT /api/mongo/databases/app/users/app_user", secret: "PUT " + theSecret,
+			login: "PUT /api/mongo/databases/app/users/app_user/password", secret: "PUT " + theSecret,
 			args: map[string]any{"database": "app", "user": "app_user", "credential": map[string]any{"namespace": "app"}},
 			saved: map[string]any{"overwrite": false,
 				"data": map[string]any{"username": "app_user", "password": minted}}},
@@ -163,24 +160,42 @@ func TestIssuingACredentialSavesItAndSaysNothingOfIt(t *testing.T) {
 	}
 }
 
-// The API takes a login's whole state, so whatever is not sent back is cleared.
-func TestRotatingKeepsTheRestOfTheLogin(t *testing.T) {
+// Sending any other setting would undo a change made to it in the meantime.
+func TestRotatingSendsOnlyThePassword(t *testing.T) {
 	api := newLab()
 	session := newHarness(t, newProvider(), api, operator).connect(t)
 	credential := map[string]any{"namespace": "app"}
 
 	callTool(t, session, "postgres_rotate_password", map[string]any{"role": "app_user", "credential": credential})
-	role := api.bodies[updateRole]
-	if role["canLogin"] != true || role["canCreateDatabase"] != true || role["canCreateRole"] != false ||
-		role["connectionLimit"] != float64(7) {
-		t.Errorf("the role became %v", role)
-	}
-
 	callTool(t, session, "mongo_rotate_password",
 		map[string]any{"database": "app", "user": "app_user", "credential": credential})
-	roles, _ := json.Marshal(api.bodies["PUT /api/mongo/databases/app/users/app_user"]["roles"])
-	if string(roles) != `[{"database":"app","name":"readWrite"}]` {
-		t.Errorf("the user's roles became %s", roles)
+	for _, call := range []string{rotateRole, "PUT /api/mongo/databases/app/users/app_user/password"} {
+		if body := api.bodies[call]; len(body) != 1 || body["password"] != minted {
+			t.Errorf("%s was sent %v", call, body)
+		}
+	}
+}
+
+// Clients may run a tool that is not marked as destructive without asking.
+func TestToolsThatReplaceSomethingSaySo(t *testing.T) {
+	session := newHarness(t, newProvider(), newLab(), operator).connect(t)
+	listed, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacing := []string{"postgres_set_database_owner", "postgres_change_privileges", "postgres_rotate_password",
+		"mongo_set_roles", "mongo_rotate_password", "secrets_edit"}
+	found := 0
+	for _, tool := range listed.Tools {
+		if slices.Contains(replacing, tool.Name) {
+			found++
+			if !*tool.Annotations.DestructiveHint {
+				t.Errorf("%s is not marked as destructive", tool.Name)
+			}
+		}
+	}
+	if found != len(replacing) {
+		t.Errorf("found %d of the %d tools", found, len(replacing))
 	}
 }
 
@@ -304,10 +319,14 @@ func TestARoleWithoutACredentialCannotLogIn(t *testing.T) {
 		t.Errorf("sent %v", body)
 	}
 
+	// The API refuses one a password, and then there is nothing to save.
+	const rotate = "PUT /api/postgres/roles/a_group/password"
+	api.replace[rotate] = reply(http.StatusBadRequest, `{"error":"invalid_request","message":"it cannot log in"}`)
+	api.calls = nil
 	text, failed := callTool(t, session, "postgres_rotate_password",
 		map[string]any{"role": "a_group", "credential": map[string]any{"namespace": "app"}})
-	if !failed || !strings.Contains(text, "cannot log in") {
-		t.Errorf("rotating a group's password: %q", text)
+	if !failed || !strings.Contains(text, "cannot log in") || !slices.Equal(api.calls, []string{rotate}) {
+		t.Errorf("rotating a group's password: %q after %v", text, api.calls)
 	}
 }
 

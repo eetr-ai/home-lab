@@ -85,7 +85,7 @@ func registerPostgresDatabaseChanges(t *toolset) {
 		name:        "postgres_set_database_owner",
 		title:       "Change a PostgreSQL database's owner",
 		description: "Makes an existing role the owner of a database.",
-		effect:      adds,
+		effect:      destroys,
 		target:      func(in postgresOwnerInput) string { return named(in.Database, in.Owner) },
 		run: func(ctx context.Context, in postgresOwnerInput) (any, error) {
 			return t.api.send(ctx, request{
@@ -141,7 +141,7 @@ func registerPostgresRoleChanges(t *toolset) {
 			"statements it ran. A target is database, schema, table, sequence, allTables, allSequences, " +
 			"defaultTables or defaultSequences: the all ones cover what exists now, and the default ones what " +
 			"owner creates later.",
-		effect: adds,
+		effect: destroys,
 		target: func(in postgresChangePrivilegesInput) string { return named(in.Database, in.Role) },
 		run: func(ctx context.Context, in postgresChangePrivilegesInput) (any, error) {
 			return t.api.send(ctx, request{
@@ -205,9 +205,6 @@ func createPostgresRole(ctx context.Context, api *backend, in postgresCreateRole
 	return issue(ctx, api, p, create)
 }
 
-// rotatePostgresPassword sends the role's current settings back with the new
-// password, because the API takes a role's whole state and would otherwise clear
-// the ones left out.
 func rotatePostgresPassword(ctx context.Context, api *backend, in postgresRotateInput) (any, error) {
 	who := login{user: in.Role, database: in.Database}
 	if err := checkDatabaseKey(in.Credential, who); err != nil {
@@ -217,41 +214,12 @@ func rotatePostgresPassword(ctx context.Context, api *backend, in postgresRotate
 	if err != nil {
 		return nil, err
 	}
-
-	// Read last, so that a setting somebody has just changed is not put back.
-	raw, err := api.get(ctx, "/api/postgres/roles")
-	if err != nil {
-		return nil, err
-	}
-	var roles []struct {
-		Name              string `json:"name"`
-		CanLogin          bool   `json:"canLogin"`
-		CanCreateDatabase bool   `json:"canCreateDatabase"`
-		CanCreateRole     bool   `json:"canCreateRole"`
-		ConnectionLimit   int    `json:"connectionLimit"`
-	}
-	if err := json.Unmarshal(raw, &roles); err != nil {
-		return nil, fmt.Errorf("read the roles: %w", err)
-	}
-	for _, role := range roles {
-		if role.Name != in.Role {
-			continue
-		}
-		if !role.CanLogin {
-			return nil, fmt.Errorf("%s cannot log in, so it has no password to rotate", in.Role)
-		}
-		return issue(ctx, api, p, func(ctx context.Context, password string) (json.RawMessage, error) {
-			return api.send(ctx, request{
-				method: http.MethodPut, route: postgresRoleRoute, args: []string{in.Role},
-				body: map[string]any{
-					"canLogin": true, "canCreateDatabase": role.CanCreateDatabase,
-					"canCreateRole": role.CanCreateRole, "connectionLimit": role.ConnectionLimit,
-					fieldPassword: password,
-				},
-			})
+	return issue(ctx, api, p, func(ctx context.Context, password string) (json.RawMessage, error) {
+		return api.send(ctx, request{
+			method: http.MethodPut, route: postgresRoleRoute + "/password", args: []string{in.Role},
+			body: map[string]any{fieldPassword: password},
 		})
-	}
-	return nil, fmt.Errorf("there is no role named %q", in.Role)
+	})
 }
 
 // checkDatabaseKey refuses a key with nothing to put in it, before the password

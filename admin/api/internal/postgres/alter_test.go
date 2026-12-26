@@ -92,3 +92,17 @@ func TestAlterRoleStatementRefusesAnUnsafeName(t *testing.T) {
 		}
 	}
 }
+
+func TestRolePasswordStatementNamesNothingElse(t *testing.T) {
+	const password = "correct horse battery staple"
+	statement, err := rolePasswordStatement("app", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(statement, `ALTER ROLE "app" WITH PASSWORD 'SCRAM-SHA-256$`) || strings.Contains(statement, password) {
+		t.Errorf("statement = %q", statement)
+	}
+	if _, err := rolePasswordStatement(`x"; --`, password); err == nil {
+		t.Error("an unsafe name was accepted")
+	}
+}

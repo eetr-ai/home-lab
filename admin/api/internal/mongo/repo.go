@@ -10,6 +10,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+// passwordField is what createUser and updateUser call a password.
+const passwordField = "pwd"
+
 // Repository is the MongoDB-backed persistence for this slice.
 //
 // Every operation here is a database command sent as BSON with typed fields, so
@@ -183,7 +186,7 @@ func (r *Repository) CreateUser(ctx context.Context, database string, req Create
 	// stored as given. Nothing here logs the command.
 	command := bson.D{
 		{Key: "createUser", Value: req.Name},
-		{Key: "pwd", Value: req.Password},
+		{Key: passwordField, Value: req.Password},
 		{Key: "roles", Value: roleDocuments(database, req.Roles)},
 	}
 	if err := r.client.Database(database).RunCommand(ctx, command).Err(); err != nil {
@@ -241,11 +244,21 @@ func (r *Repository) UpdateUser(ctx context.Context, database, name string, req 
 		// The password travels as a BSON field rather than inside a command
 		// string, and the driver negotiates SCRAM-SHA-256 with the server, so it is
 		// not stored as given. Nothing here logs the command.
-		command = append(command, bson.E{Key: "pwd", Value: req.Password})
+		command = append(command, bson.E{Key: passwordField, Value: req.Password})
 	}
 
 	if err := r.client.Database(database).RunCommand(ctx, command).Err(); err != nil {
 		return fmt.Errorf("update user %q in %q: %w", name, database, err)
+	}
+	return nil
+}
+
+// SetUserPassword replaces a user's password. updateUser leaves alone the fields
+// it is not given, so the roles stay as they are.
+func (r *Repository) SetUserPassword(ctx context.Context, database, name, password string) error {
+	command := bson.D{{Key: "updateUser", Value: name}, {Key: passwordField, Value: password}}
+	if err := r.client.Database(database).RunCommand(ctx, command).Err(); err != nil {
+		return fmt.Errorf("set the password of user %q in %q: %w", name, database, err)
 	}
 	return nil
 }
