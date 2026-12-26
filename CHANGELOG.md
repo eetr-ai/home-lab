@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/eetr-ai/home-lab/compare/lab-v0.1.0...lab-v0.2.0) (2026-12-26)
+
+
+### Features
+
+* **admin-api:** let agents deploy Helm charts ([#180](https://github.com/eetr-ai/home-lab/issues/180)) ([6abc9b4](https://github.com/eetr-ai/home-lab/commit/6abc9b4fc522775b3b0837e79de9d3cc3713fd14))
+* **admin-api:** let agents manage databases, Secrets and namespaces ([#179](https://github.com/eetr-ai/home-lab/issues/179)) ([c506921](https://github.com/eetr-ai/home-lab/commit/c506921f041472d8f126757820e615bb21529892))
+* **admin-api:** let agents sign in over MCP and read the lab ([#178](https://github.com/eetr-ai/home-lab/issues/178)) ([d88a2a1](https://github.com/eetr-ai/home-lab/commit/d88a2a16fda1cd5e2429b13f97d588e6e8c6054d))
+* **admin:** keep the session renewed and end shells when their tab closes ([#175](https://github.com/eetr-ai/home-lab/issues/175)) ([db1fda0](https://github.com/eetr-ai/home-lab/commit/db1fda069eddfcf097f4c22bcc9cdb82924090c8))
+
+
+### Bug Fixes
+
+* **admin:** pull the agent's octo runtime from Artifact Registry in Cloud Build ([#170](https://github.com/eetr-ai/home-lab/issues/170)) ([7022158](https://github.com/eetr-ai/home-lab/commit/702215810b4800eb8d78252824a9eeaf54a1a1f8))
+
 ## 0.1.0 (2026-12-10)
 
 
