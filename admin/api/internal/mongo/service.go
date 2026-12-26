@@ -356,8 +356,10 @@ func (s *Service) Find(ctx context.Context, database string, req FindRequest) (F
 	if err := refuseJavaScript(req.Filter); err != nil {
 		return FindResult{}, err
 	}
-	if err := refuseJavaScript(req.Sort); err != nil {
-		return FindResult{}, err
+	for _, key := range req.Sort {
+		if err := refuseJavaScript(map[string]any{key.Field: key.Direction}); err != nil {
+			return FindResult{}, err
+		}
 	}
 	if err := refuseJavaScript(req.Projection); err != nil {
 		return FindResult{}, err

@@ -26,7 +26,7 @@ var examples = map[string]map[string]any{
 	"mongo_list_databases":     {},
 	"mongo_list_collections":   {"database": "app"},
 	"mongo_list_users":         {"database": "app"},
-	"mongo_find":               {"database": "app", "collection": "c", "filter": map[string]any{"a": 1}, "projection": map[string]any{"a": 1}, "sort": map[string]any{"a": 1}, "limit": 5},
+	"mongo_find":               {"database": "app", "collection": "c", "filter": map[string]any{"a": 1}, "projection": map[string]any{"a": 1}, "sort": []any{map[string]any{"field": "a", "direction": 1}}, "limit": 5},
 	"secrets_list":             {"namespace": "app"},
 	"namespaces_list":          {},
 	"namespaces_get_status":    {"namespace": "app"},

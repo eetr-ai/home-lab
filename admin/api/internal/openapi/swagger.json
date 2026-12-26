@@ -1609,8 +1609,7 @@
                         "type": "object"
                     },
                     "sort": {
-                        "additionalProperties": {},
-                        "description": "Sort orders the results, e.g. {\"createdAt\": -1}.",
+                        "description": "Sort orders the results, e.g. {\"createdAt\": -1}. With several fields, the\nfirst one written decides and the next breaks its ties.",
                         "type": "object"
                     }
                 },
