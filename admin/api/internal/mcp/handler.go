@@ -71,6 +71,8 @@ type Config struct {
 	Issuer string
 	// AllowedEmails may use the endpoint. Empty means nobody may.
 	AllowedEmails []string
+	// OwnNamespace is where the panel runs. Agents may not make Helm changes to it.
+	OwnNamespace string
 }
 
 // Handler serves the protocol and the metadata that lets a client sign in to it.
@@ -95,7 +97,9 @@ func NewHandler(config Config, identities provider, api http.Handler, logger *sl
 		// sends log notifications.
 		&sdk.ServerOptions{Instructions: instructions, Capabilities: &sdk.ServerCapabilities{}},
 	)
-	registerTools(&toolset{server: server, api: &backend{routes: api}, logger: logger})
+	registerTools(&toolset{
+		server: server, api: &backend{routes: api}, logger: logger, ownNamespace: config.OwnNamespace,
+	})
 
 	// Stateless, because two replicas serve this and nothing pins a client to one.
 	stream := sdk.NewStreamableHTTPHandler(

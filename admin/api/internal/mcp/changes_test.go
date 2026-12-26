@@ -32,6 +32,8 @@ var labReads = map[string]string{
 	"GET /api/kubernetes/namespaces/app/secrets": `[]`,
 	"GET /api/postgres/roles": `[{"name":"app_user","canLogin":true,"canCreateDatabase":true,"connectionLimit":7},
 		{"name":"a_group","canLogin":false,"connectionLimit":-1}]`,
+	"GET /api/helm/deployments/id-1":     `{"namespace":"app","releaseName":"web"}`,
+	"GET /api/helm/deployments/own":      `{"namespace":"panel","releaseName":"home-lab-admin"}`,
 	"GET /api/mongo/databases/app/users": `[{"name":"app_user","roles":[{"name":"readWrite","database":"app"}]}]`,
 }
 
@@ -359,5 +361,47 @@ func TestANamespaceIsForcedOnlyWhenAsked(t *testing.T) {
 		if failed || text != `{"ok":true}` || query != want {
 			t.Errorf("force %v: query %q, answer %q", force, query, text)
 		}
+	}
+}
+
+// An agent that could change the panel's own values could change who is admitted.
+func TestAgentsCannotChangeThePanelItself(t *testing.T) {
+	api := newLab()
+	session := newHarness(t, newProvider(), api, operator).connect(t)
+
+	checked := 0
+	for name, arguments := range examples {
+		if !strings.HasPrefix(name, "helm_") || strings.HasPrefix(name, "helm_get") || strings.HasPrefix(name, "helm_list") {
+			continue
+		}
+		checked++
+		changed := map[string]any{}
+		for key, value := range arguments {
+			changed[key] = value
+		}
+		if _, ok := changed["deployment"]; ok {
+			changed["deployment"] = "own"
+		} else {
+			changed["namespace"] = "panel"
+		}
+		if text, failed := callTool(t, session, name, changed); !failed || !strings.Contains(text, "make them in the panel") {
+			t.Errorf("%s was let through: %s", name, text)
+		}
+	}
+	if len(api.calls) > 0 {
+		t.Errorf("the API was sent %v", api.calls)
+	}
+	if checked != 7 {
+		t.Errorf("checked %d tools, want the 7 that change Helm", checked)
+	}
+}
+
+// A deployment that does not say where it goes cannot be shown not to be the panel.
+func TestADeploymentWithoutANamespaceIsNotChanged(t *testing.T) {
+	api := newLab()
+	api.replace["GET /api/helm/deployments/id-1"] = reply(http.StatusOK, `{}`)
+	session := newHarness(t, newProvider(), api, operator).connect(t)
+	if text, failed := callTool(t, session, "helm_roll_out", map[string]any{"deployment": "id-1"}); !failed || len(api.calls) > 0 {
+		t.Errorf("got %q and sent %v", text, api.calls)
 	}
 }

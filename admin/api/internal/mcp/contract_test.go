@@ -44,23 +44,31 @@ var examples = map[string]map[string]any{
 	"postgres_change_privileges": {"database": "app", "role": "app_user", "changes": []any{map[string]any{
 		"action": "grant", "target": "table", "schema": "public", "objects": []any{"t"},
 		"privileges": []any{"SELECT"}, "owner": "app_user"}}},
-	"postgres_drop_database":   {"database": "app", "confirm": "app"},
-	"postgres_drop_role":       {"role": "app_user", "confirm": "app_user"},
-	"mongo_create_database":    {"name": "app", "collection": "c"},
-	"mongo_create_collection":  {"database": "app", "collection": "c"},
-	"mongo_create_user":        {"database": "app", "user": "app_user", "roles": []any{map[string]any{"name": "readWrite", "database": "app"}}, "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}},
-	"mongo_set_roles":          {"database": "app", "user": "app_user", "roles": []any{map[string]any{"name": "readWrite", "database": "app"}}},
-	"mongo_rotate_password":    {"database": "app", "user": "app_user", "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}},
-	"mongo_drop_database":      {"database": "app", "confirm": "app"},
-	"mongo_drop_collection":    {"database": "app", "collection": "c", "confirm": "c"},
-	"mongo_drop_user":          {"database": "app", "user": "app_user", "confirm": "app_user"},
-	"secrets_create":           {"namespace": "app", "name": "s", "data": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}},
-	"secrets_edit":             {"namespace": "app", "name": "s", "replace": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}, "add": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}, "remove": []any{"k"}},
-	"secrets_delete":           {"namespace": "app", "name": "s", "confirm": "s"},
-	"namespaces_create":        {"namespace": "app"},
-	"namespaces_enrol_helm":    {"namespace": "app"},
-	"namespaces_revoke_helm":   {"namespace": "app", "confirm": "app"},
-	"namespaces_delete":        {"namespace": "app", "confirm": "app", "force": true},
+	"postgres_drop_database":  {"database": "app", "confirm": "app"},
+	"postgres_drop_role":      {"role": "app_user", "confirm": "app_user"},
+	"mongo_create_database":   {"name": "app", "collection": "c"},
+	"mongo_create_collection": {"database": "app", "collection": "c"},
+	"mongo_create_user":       {"database": "app", "user": "app_user", "roles": []any{map[string]any{"name": "readWrite", "database": "app"}}, "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}},
+	"mongo_set_roles":         {"database": "app", "user": "app_user", "roles": []any{map[string]any{"name": "readWrite", "database": "app"}}},
+	"mongo_rotate_password":   {"database": "app", "user": "app_user", "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}},
+	"mongo_drop_database":     {"database": "app", "confirm": "app"},
+	"mongo_drop_collection":   {"database": "app", "collection": "c", "confirm": "c"},
+	"mongo_drop_user":         {"database": "app", "user": "app_user", "confirm": "app_user"},
+	"secrets_create":          {"namespace": "app", "name": "s", "data": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}},
+	"secrets_edit":            {"namespace": "app", "name": "s", "replace": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}, "add": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}, "remove": []any{"k"}},
+	"secrets_delete":          {"namespace": "app", "name": "s", "confirm": "s"},
+	"namespaces_create":       {"namespace": "app"},
+	"namespaces_enrol_helm":   {"namespace": "app"},
+	"namespaces_revoke_helm":  {"namespace": "app", "confirm": "app"},
+	"namespaces_delete":       {"namespace": "app", "confirm": "app", "force": true},
+	"helm_declare_deployment": {"namespace": "app", "name": "web", "chartRef": "oci://registry.example.invalid/charts/app",
+		"chartVersion": "1.0.0", "valuesYaml": "a: 1"},
+	"helm_save_version":        {"deployment": "id-1", "chartVersion": "1.0.0", "valuesYaml": "a: 1"},
+	"helm_roll_out":            {"deployment": "id-1", "version": 1, "rollbackOnFailure": true},
+	"helm_patch_and_roll_out":  {"deployment": "id-1", "chartVersion": "1.0.0", "values": map[string]any{"a": 1}, "rollbackOnFailure": true},
+	"helm_roll_back":           {"namespace": "app", "release": "web", "revision": 1},
+	"helm_uninstall":           {"namespace": "app", "release": "web", "confirm": "web"},
+	"helm_forget_deployment":   {"deployment": "id-1", "confirm": "web"},
 	"helm_list_chart_versions": {"chartRef": "oci://registry.example.invalid/charts/app"},
 }
 
@@ -291,6 +299,8 @@ func (c *contract) answer(w http.ResponseWriter, r *http.Request) {
 			body = `[]`
 		case "/api/postgres/roles":
 			body = `[{"name":"app_user","canLogin":true,"connectionLimit":-1}]`
+		case "/api/helm/deployments/id-1":
+			body = `{"namespace":"app","releaseName":"web"}`
 		case "/api/mongo/databases/app/users":
 			body = `[{"name":"app_user","roles":[{"name":"readWrite","database":"app"}]}]`
 		}

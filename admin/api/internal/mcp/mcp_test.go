@@ -71,6 +71,7 @@ func newHarness(t *testing.T, identities provider, api http.Handler, allowed ...
 	logs := &bytes.Buffer{}
 	handler, err := NewHandler(Config{
 		ResourceURL: testResource, Issuer: "https://auth.example.invalid", AllowedEmails: allowed,
+		OwnNamespace: "panel",
 	}, identities, api, slog.New(slog.NewJSONHandler(logs, nil)))
 	if err != nil {
 		t.Fatalf("build the handler: %v", err)

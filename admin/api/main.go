@@ -216,6 +216,7 @@ func registerMCP(ctx context.Context, root *stdhttp.ServeMux, api stdhttp.Handle
 		ResourceURL:   resource,
 		Issuer:        issuer,
 		AllowedEmails: allowed,
+		OwnNamespace:  os.Getenv("POD_NAMESPACE"),
 	}, verifier, api, logger)
 	if err != nil {
 		return err

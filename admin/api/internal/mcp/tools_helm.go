@@ -47,6 +47,9 @@ type helmJobStatus struct {
 func registerHelmTools(t *toolset) {
 	registerHelmDeploymentReads(t)
 	registerHelmReleaseReads(t)
+	registerHelmDeclarations(t)
+	registerHelmRollouts(t)
+	registerHelmRemovals(t)
 }
 
 func registerHelmDeploymentReads(t *toolset) {
@@ -135,7 +138,7 @@ func registerHelmReleaseReads(t *toolset) {
 // a year would answer with a year of them. The current one is kept: it is what an
 // edit starts from.
 func readDeployment(ctx context.Context, api *backend, id string) (any, error) {
-	raw, err := api.get(ctx, "/api/helm/deployments/{id}", id)
+	raw, err := api.get(ctx, helmDeploymentRoute, id)
 	if err != nil {
 		return nil, err
 	}
