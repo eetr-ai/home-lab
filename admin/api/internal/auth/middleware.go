@@ -28,6 +28,29 @@ type Subject struct {
 	// leaves `sub` empty for one, so without this a pipeline's changes are
 	// attributed to nobody.
 	ClientID string
+	// Via names what the caller came through when it was not this API's own front
+	// door, and is empty when it was. An agent acts with a person's identity, so
+	// without this the record could not tell what they did from what it did.
+	Via string
+}
+
+// Actor names the caller for a record of who changed something.
+//
+// The email for a person, and the client id for a pipeline, which is the only
+// identity a client_credentials token carries here. Never empty: an unattributed
+// entry in a history is the one nobody can explain later.
+func (s Subject) Actor() string {
+	name := "unknown"
+	for _, candidate := range []string{s.Email, s.ClientID, s.ID} {
+		if candidate != "" {
+			name = candidate
+			break
+		}
+	}
+	if s.Via != "" {
+		return name + " via " + s.Via
+	}
+	return name
 }
 
 // TokenVerifier verifies a raw bearer token and reports whose it is.

@@ -73,6 +73,7 @@ type claims struct {
 	// test below.
 	ClientID any `json:"client_id,omitempty"`
 	Azp      any `json:"azp,omitempty"`
+	Scope    any `json:"scope,omitempty"`
 }
 
 // signWith mints a token with an arbitrary key, so a test can present one this
