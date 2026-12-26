@@ -213,6 +213,12 @@ func rotatePostgresPassword(ctx context.Context, api *backend, in postgresRotate
 	if err := checkDatabaseKey(in.Credential, who); err != nil {
 		return nil, err
 	}
+	p, err := planCredential(ctx, api, in.Credential, who)
+	if err != nil {
+		return nil, err
+	}
+
+	// Read last, so that a setting somebody has just changed is not put back.
 	raw, err := api.get(ctx, "/api/postgres/roles")
 	if err != nil {
 		return nil, err
@@ -233,10 +239,6 @@ func rotatePostgresPassword(ctx context.Context, api *backend, in postgresRotate
 		}
 		if !role.CanLogin {
 			return nil, fmt.Errorf("%s cannot log in, so it has no password to rotate", in.Role)
-		}
-		p, err := planCredential(ctx, api, in.Credential, who)
-		if err != nil {
-			return nil, err
 		}
 		return issue(ctx, api, p, func(ctx context.Context, password string) (json.RawMessage, error) {
 			return api.send(ctx, request{

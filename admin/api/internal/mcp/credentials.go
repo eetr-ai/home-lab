@@ -96,7 +96,7 @@ func issue(ctx context.Context, api *backend, p plan,
 	}
 	applied, err := apply(ctx, password)
 	if err != nil {
-		return credentialResult{}, err
+		return credentialResult{}, p.unapplied(err)
 	}
 
 	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
@@ -108,6 +108,19 @@ func issue(ctx context.Context, api *backend, p plan,
 			"Secret to issue another: %w", p.login.user, p.secret.Namespace, p.secret.Name, err)
 	}
 	return credentialResult{Login: applied, Secret: saved}, nil
+}
+
+// unapplied explains a password change that failed.
+//
+// A refusal changed nothing. Anything else may have been cut off after the
+// database had acted, and then the password in force is one nobody has.
+func (p plan) unapplied(err error) error {
+	if status := statusOf(err); status >= http.StatusBadRequest && status < http.StatusInternalServerError {
+		return err
+	}
+	return fmt.Errorf("%s may now have a new password that nobody has, and the Secret %s/%s was not written. "+
+		"Check whether it exists, then call the rotate password tool with the same Secret to issue "+
+		"another: %w", p.login.user, p.secret.Namespace, p.secret.Name, err)
 }
 
 // planNew checks a Secret that is to be created. One that exists already is

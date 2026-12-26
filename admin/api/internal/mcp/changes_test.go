@@ -251,6 +251,23 @@ func TestALostCredentialIsReportedWithItsRepair(t *testing.T) {
 	}
 }
 
+// A refusal changed nothing, and saying otherwise would send the caller to repair
+// something that is not broken. Any other failure might have changed it.
+func TestAFailedPasswordChangeSaysWhetherItMayHaveHappened(t *testing.T) {
+	for status, uncertain := range map[int]bool{http.StatusConflict: false, http.StatusInternalServerError: true} {
+		api := newLab()
+		api.replace[createRole] = reply(status, `{"error":"x","message":"it said no"}`)
+		text, failed := callTool(t, newHarness(t, newProvider(), api, operator).connect(t), "postgres_create_role",
+			map[string]any{"name": "app_user", "credential": map[string]any{"namespace": "app"}})
+		if !failed || strings.Contains(text, "may now have a new password") != uncertain {
+			t.Errorf("%d: got %q", status, text)
+		}
+		if len(api.calls) != 1 {
+			t.Errorf("%d: sent %v", status, api.calls)
+		}
+	}
+}
+
 // Once the password is in force, a caller that hangs up must not stop it from
 // being saved.
 func TestSavingOutlivesTheCaller(t *testing.T) {
@@ -269,6 +286,9 @@ func TestSavingOutlivesTheCaller(t *testing.T) {
 		postgresCreateRoleInput{Name: "app_user", Credential: &credentialSecret{Namespace: "app"}})
 	if err != nil || savedWith != nil {
 		t.Errorf("err = %v, saved with a context that was %v", err, savedWith)
+	}
+	if !slices.Contains(api.calls, "PUT "+theSecret) {
+		t.Errorf("nothing was saved; sent %v", api.calls)
 	}
 }
 

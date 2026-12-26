@@ -191,6 +191,12 @@ func createMongoUser(ctx context.Context, api *backend, in mongoCreateUserInput)
 // rotateMongoPassword sends the user's current roles back with the new password,
 // because an update replaces them.
 func rotateMongoPassword(ctx context.Context, api *backend, in mongoRotateInput) (any, error) {
+	p, err := planCredential(ctx, api, in.Credential, login{user: in.User, database: in.Database})
+	if err != nil {
+		return nil, err
+	}
+
+	// Read last, so that a role somebody has just taken away is not given back.
 	raw, err := api.get(ctx, mongoDatabaseRoute+"/users", in.Database)
 	if err != nil {
 		return nil, err
@@ -205,10 +211,6 @@ func rotateMongoPassword(ctx context.Context, api *backend, in mongoRotateInput)
 	for _, user := range users {
 		if user.Name != in.User {
 			continue
-		}
-		p, err := planCredential(ctx, api, in.Credential, login{user: in.User, database: in.Database})
-		if err != nil {
-			return nil, err
 		}
 		return issue(ctx, api, p, func(ctx context.Context, password string) (json.RawMessage, error) {
 			return api.send(ctx, request{
