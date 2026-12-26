@@ -597,13 +597,13 @@ lab. Three exact paths go straight to the API, and no others do: `/mcp`,
 - That person's **verified** email must be in `admin.web.writeEmails`. An empty list
   admits nobody. Being able to sign in is not enough, because agents register
   themselves with eetr-auth in an environment shared with its other applications.
-- **Treat a place on that list as control of the lab's data and its database host.**
-  An agent acting for someone on it can change and delete databases, Secrets and
-  namespaces. It also queries PostgreSQL as the superuser, who can run programs on
-  that host.
+- **Treat a place on that list as cluster-admin.** An agent acting for someone on it
+  can install any chart.
 
 If Cloudflare Access is in front of the hostname, it needs a bypass for those three
 paths. An agent cannot answer an Access challenge.
+
+The [agent guide](../../docs/mcp.md) covers connecting one and what it can do.
 
 `admin.api.route.enabled` is `false`, and it stays that way until something needs
 the rest of the API from outside the cluster. The panel does not: its server talks

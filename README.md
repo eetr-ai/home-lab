@@ -421,6 +421,9 @@ do, what value overrides do to the values an operator wrote, and why a terminal
 status is not the same as a successful deploy are in the
 [pipeline guide](docs/deploying-from-a-pipeline.md).
 
+An agent such as Claude can manage databases, Secrets, namespaces and Helm
+deployments through the panel's MCP endpoint. See the [agent guide](docs/mcp.md).
+
 ## Rebuild and recovery boundaries
 
 - Preserve the secretbox key and durable NFS data before replacing nodes.

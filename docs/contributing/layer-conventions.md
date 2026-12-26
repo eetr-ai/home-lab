@@ -148,6 +148,7 @@ so it plays exactly the part an action plays elsewhere.
 | --- | --- |
 | A new thing the panel can manage | a new slice under `admin/api/internal/`, plus a matching client module and route group in `admin/web` |
 | A new operation on an existing thing | that slice's service, then its handler, then the client module |
+| Something an agent can do with it | a tool in `admin/api/internal/mcp/`, which calls the route in process and imports no slice; its test needs an example call |
 | Something two slices both need | a shared package under `internal/` — never a cross-slice import |
 | A new client-state domain in the UI | a reducer module built with `@eetr/react-reducer-utils` |
 | A typed REST client | `@eetr/ts-rest-utils`; do not hand-roll a second fetch abstraction |

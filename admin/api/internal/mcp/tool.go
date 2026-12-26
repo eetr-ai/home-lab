@@ -39,6 +39,8 @@ type toolset struct {
 	server *sdk.Server
 	api    *backend
 	logger *slog.Logger
+	// ownNamespace is where the panel runs, which Helm tools may not change.
+	ownNamespace string
 }
 
 // tool describes one operation.
