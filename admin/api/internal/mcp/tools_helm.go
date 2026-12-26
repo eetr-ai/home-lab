@@ -138,7 +138,12 @@ func registerHelmReleaseReads(t *toolset) {
 // a year would answer with a year of them. The current one is kept: it is what an
 // edit starts from.
 func readDeployment(ctx context.Context, api *backend, id string) (any, error) {
-	raw, err := api.get(ctx, helmDeploymentRoute, id)
+	raw, err := api.send(ctx, request{
+		method: http.MethodGet, route: helmDeploymentRoute, args: []string{id},
+		// Left out by the API and not only here, or a long enough history would be
+		// refused for its size before there was anything to leave out.
+		query: url.Values{"currentValuesOnly": {"true"}},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -147,6 +152,7 @@ func readDeployment(ctx context.Context, api *backend, id string) (any, error) {
 	if err := json.Unmarshal(raw, &deployment); err != nil {
 		return nil, fmt.Errorf("read the deployment: %w", err)
 	}
+	// The API blanks them, and blank would read as "the chart's own defaults".
 	versions, _ := deployment["versions"].([]any)
 	for _, entry := range versions {
 		if version, ok := entry.(map[string]any); ok {

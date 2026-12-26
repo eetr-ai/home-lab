@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 )
 
@@ -14,8 +16,40 @@ type mongoFindInput struct {
 	Collection string         `json:"collection" jsonschema:"the collection to search"`
 	Filter     map[string]any `json:"filter,omitempty" jsonschema:"a MongoDB query document; omit to match everything"`
 	Projection map[string]any `json:"projection,omitempty" jsonschema:"which fields to return; omit for whole documents"`
-	Sort       map[string]any `json:"sort,omitempty" jsonschema:"the order, such as {\"createdAt\": -1}"`
+	Sort       []mongoSortKey `json:"sort,omitempty" jsonschema:"the order; the first field decides, the next breaks ties"`
 	Limit      int            `json:"limit,omitempty" jsonschema:"how many documents, 50 by default and at most 200"`
+}
+
+// mongoSortKey is one field to sort by.
+//
+// A list of these and not MongoDB's own document, because the SDK reads arguments
+// through a map: an object's fields would arrive here in no order at all.
+type mongoSortKey struct {
+	Field     string `json:"field" jsonschema:"the field to sort by"`
+	Direction any    `json:"direction" jsonschema:"1 ascending, -1 descending, or {\"$meta\": \"textScore\"}"`
+}
+
+// mongoSort writes the keys as the one object the API takes, in order.
+type mongoSort []mongoSortKey
+
+func (s mongoSort) MarshalJSON() ([]byte, error) {
+	document := []byte{'{'}
+	for i, key := range s {
+		field, err := json.Marshal(key.Field)
+		if err != nil {
+			return nil, fmt.Errorf("encode a sort field: %w", err)
+		}
+		direction, err := json.Marshal(key.Direction)
+		if err != nil {
+			return nil, fmt.Errorf("encode a sort direction: %w", err)
+		}
+		if i > 0 {
+			document = append(document, ',')
+		}
+		document = append(append(document, field...), ':')
+		document = append(document, direction...)
+	}
+	return append(document, '}'), nil
 }
 
 func registerMongoTools(t *toolset) {
@@ -70,7 +104,7 @@ func registerMongoReads(t *toolset) {
 				args:   []string{in.Database},
 				body: map[string]any{
 					"collection": in.Collection, "filter": in.Filter, "projection": in.Projection,
-					"sort": in.Sort, "limit": in.Limit,
+					"sort": mongoSort(in.Sort), "limit": in.Limit,
 				},
 			})
 		},

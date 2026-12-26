@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -78,18 +79,50 @@ func TestTheAuditLineNamesTheCallAndNotItsArguments(t *testing.T) {
 }
 
 func TestADeploymentKeepsOnlyItsCurrentValues(t *testing.T) {
-	h := newHarness(t, newProvider(), answering(http.StatusOK, `{"current":{"version":2,"valuesYaml":"now: 1"},
-		"versions":[{"version":2,"valuesYaml":"now: 1"},{"version":1,"valuesYaml":"then: 1"}]}`), operator)
+	asked := ""
+	h := newHarness(t, newProvider(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.RawQuery
+		answering(http.StatusOK, `{"current":{"version":2,"valuesYaml":"now: 1"},
+			"versions":[{"version":2,"valuesYaml":""},{"version":1,"valuesYaml":""}]}`).ServeHTTP(w, r)
+	}), operator)
 
 	text, failed := callTool(t, h.connect(t), "helm_get_deployment", map[string]any{"deployment": "id"})
 	if failed {
 		t.Fatal(text)
 	}
-	if !strings.Contains(text, "now: 1") || strings.Contains(text, "then: 1") {
+	// Filtering here alone would be too late for a history past the size limit.
+	if asked != "currentValuesOnly=true" {
+		t.Errorf("the API was asked for %q", asked)
+	}
+	if !strings.Contains(text, "now: 1") || strings.Count(text, "valuesYaml") != 1 {
 		t.Errorf("got %s", text)
 	}
 	if strings.Count(text, `"version"`) != 3 {
 		t.Errorf("the versions themselves have to stay: %s", text)
+	}
+}
+
+// The SDK hands a tool its arguments through a map, so the order has to travel as
+// a list and only become MongoDB's document on the way out.
+func TestACompoundSortReachesTheAPIInOrder(t *testing.T) {
+	var body []byte
+	h := newHarness(t, newProvider(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		httpx.JSON(w, http.StatusOK, map[string]string{})
+	}), operator)
+
+	text, failed := callTool(t, h.connect(t), "mongo_find", map[string]any{
+		"database": "app", "collection": "jobs", "sort": []any{
+			map[string]any{"field": "priority", "direction": -1},
+			map[string]any{"field": "createdAt", "direction": 1},
+			map[string]any{"field": `a"b`, "direction": map[string]any{"$meta": "textScore"}},
+		},
+	})
+	if failed {
+		t.Fatal(text)
+	}
+	if want := `"sort":{"priority":-1,"createdAt":1,"a\"b":{"$meta":"textScore"}}`; !strings.Contains(string(body), want) {
+		t.Errorf("sent %s, want %s in it", body, want)
 	}
 }
 

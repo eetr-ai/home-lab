@@ -449,8 +449,9 @@ admin:
     # eetr-auth already refuses anyone who has not been granted this client's
     # environment. Set it to hand someone the panel read-only.
     #
-    # The console and the MCP endpoint read the same list more strictly: empty
-    # closes both.
+    # The MCP endpoint and the console read the same list more strictly. Empty
+    # always closes the MCP endpoint, and closes the console unless
+    # admin.console.allowAnyOperator says otherwise.
     writeEmails: ""
 
     # Both values seal or unlock something, so they come from a Secret created
