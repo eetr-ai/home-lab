@@ -4,7 +4,8 @@
 #
 #   local-cluster.sh deploy   create or start the cluster and the databases,
 #                             build and import the images, install the chart,
-#                             and forward the panel to http://localhost:3000
+#                             and forward the panel to http://localhost:3000 and
+#                             the MCP endpoint to http://localhost:8090/mcp
 #   local-cluster.sh stop     stop all of it, keeping the data
 #   local-cluster.sh delete   remove all of it, data included
 #
@@ -45,6 +46,8 @@ state_dir="${HOME_LAB_LOCAL_STATE:-${XDG_STATE_HOME:-${HOME}/.local/state}/home-
 compose=(docker compose --project-directory "${repo_root}/local" -f "${repo_root}/local/compose.yaml"
   --env-file "${state_dir}/databases.env")
 panel_port=3000
+# The port local/values.yaml names in the MCP endpoint's URL.
+api_port=8090
 
 usage() {
   printf 'Usage: %s deploy|stop|delete\n' "$0" >&2
@@ -327,6 +330,9 @@ install_panel() {
     --set "admin.web.clientId=${OIDC_CLIENT_ID}"
   )
   [[ -z ${OIDC_AUDIENCE:-} ]] || settings+=(--set "admin.api.oidc.audience=${OIDC_AUDIENCE}")
+  # Escaped, because --set reads a comma as the start of the next setting.
+  [[ -z ${ADMIN_WRITE_EMAILS:-} ]] ||
+    settings+=(--set-string "admin.web.writeEmails=${ADMIN_WRITE_EMAILS//,/\\,}")
   [[ -z ${GOOGLE_PICKER_API_KEY:-} ]] ||
     settings+=(--set "admin.api.backups.google.picker.apiKey=${GOOGLE_PICKER_API_KEY}")
   [[ -z ${GOOGLE_PICKER_APP_ID:-} ]] ||
@@ -339,30 +345,42 @@ install_panel() {
     --wait --timeout 5m >/dev/null
 }
 
+# One forward per Service. The panel's keeps the pid file it always had.
 stop_forward() {
-  local pid_file="${state_dir}/port-forward.pid" pid
+  stop_one_forward "${state_dir}/port-forward.pid" admin-web
+  stop_one_forward "${state_dir}/port-forward-api.pid" admin-api
+}
+
+stop_one_forward() {
+  local pid_file=$1 service=$2 pid
   if [[ -s $pid_file ]]; then
     pid=$(cat "$pid_file")
     # Only if it is still our port-forward. A pid outlives the process it named,
     # and after a reboot it can belong to anything.
-    if ps -p "$pid" -o command= 2>/dev/null | grep -q 'kubectl.*port-forward.*admin-web'; then
+    if ps -p "$pid" -o command= 2>/dev/null | grep -q "kubectl.*port-forward.*${service}"; then
       kill "$pid"
     fi
   fi
   rm -f "$pid_file"
 }
 
-# In the background, so the task returns. Its log is beside its pid, and
-# `task cluster:stop` is what ends it.
+# In the background, so the task returns. Each log is beside its pid, and
+# `task cluster:stop` is what ends them.
 start_forward() {
   stop_forward
-  nohup kubectl -n "$namespace" port-forward service/admin-web "${panel_port}:80" \
-    >"${state_dir}/port-forward.log" 2>&1 &
-  printf '%s\n' "$!" >"${state_dir}/port-forward.pid"
+  start_one_forward "${state_dir}/port-forward" admin-web "$panel_port"
+  start_one_forward "${state_dir}/port-forward-api" admin-api "$api_port"
+}
+
+start_one_forward() {
+  local files=$1 service=$2 port=$3
+  nohup kubectl -n "$namespace" port-forward "service/${service}" "${port}:80" \
+    >"${files}.log" 2>&1 &
+  printf '%s\n' "$!" >"${files}.pid"
   sleep 2
-  kill -0 "$(cat "${state_dir}/port-forward.pid")" 2>/dev/null || {
-    printf 'The port-forward did not start; is something already on port %s?\n' "$panel_port" >&2
-    cat "${state_dir}/port-forward.log" >&2
+  kill -0 "$(cat "${files}.pid")" 2>/dev/null || {
+    printf 'The port-forward to %s did not start; is something already on port %s?\n' "$service" "$port" >&2
+    cat "${files}.log" >&2
     exit 1
   }
 }
@@ -382,6 +400,9 @@ deploy() {
   start_forward
 
   printf '\nThe panel is at http://localhost:%s\n' "$panel_port"
+  printf 'The MCP endpoint is at http://localhost:%s/mcp\n' "$api_port"
+  [[ -n ${ADMIN_WRITE_EMAILS:-} ]] ||
+    printf 'Nobody may use it until ADMIN_WRITE_EMAILS is set in admin/.env.\n'
   printf 'kubectl for this cluster: export KUBECONFIG=%s\n' "${state_dir}/kubeconfig"
   printf 'Stop it with: task cluster:stop. Remove it, data included, with: task cluster:delete.\n'
 }
