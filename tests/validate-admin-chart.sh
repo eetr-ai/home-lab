@@ -193,12 +193,20 @@ fi
 # The one part of the API that is published is the MCP endpoint, which
 # authenticates and authorizes its own callers. Every path that reaches admin-api
 # is listed here with its match type, so a prefix, or a path added beside these,
-# fails: `PathPrefix /mcp` would be harmless today and `PathPrefix /` would not.
+# fails: `PathPrefix /mcp` would be harmless today and `PathPrefix /` would not. A
+# match without a path, or a rule without a match, means `PathPrefix /` too, so
+# those are listed rather than passed over.
 api_paths=$(awk '
-  /^    - matches:/ { count = 0 }
-  /^            type: / { type = $2 }
-  /^            value: / { paths[count++] = type " " $2 }
-  /^        - name: admin-api$/ { for (i = 0; i < count; i++) print paths[i] }' <<<"$routes")
+  /^    - / { count = 0; matching = 0 }
+  /^    - matches:/ { matching = 1; next }
+  /^      [a-zA-Z]/ { matching = 0 }
+  matching && /^        - / { paths[++count] = "everything" }
+  matching && /^            type: / { type = $2 }
+  matching && /^            value: / { paths[count] = type " " $2 }
+  /^        - name: admin-api$/ {
+    if (count == 0) print "everything"
+    for (i = 1; i <= count; i++) print paths[i]
+  }' <<<"$routes")
 expected_api_paths='Exact /mcp
 Exact /.well-known/oauth-protected-resource/mcp
 Exact /.well-known/oauth-protected-resource'

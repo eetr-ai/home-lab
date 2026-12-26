@@ -590,8 +590,10 @@ lab. Three exact paths go straight to the API, and no others do: `/mcp`,
 `/.well-known/oauth-protected-resource`. The endpoint checks its own callers:
 
 - The agent signs a person in through eetr-auth and presents a token issued for
-  `https://<admin.web.hostname>/mcp`. A panel token does not work there, and that
-  token does not work anywhere else.
+  `https://<admin.web.hostname>/mcp`. A panel token does not work there. That token
+  does not work on the rest of the API either, **as long as
+  `admin.api.oidc.audience` is set**; left empty, the API takes any token
+  eetr-auth signs.
 - That person's **verified** email must be in `admin.web.writeEmails`. An empty list
   admits nobody. Being able to sign in is not enough, because agents register
   themselves with eetr-auth in an environment shared with its other applications.
