@@ -1655,6 +1655,14 @@
                 },
                 "type": "object"
             },
+            "mongo.SetPasswordRequest": {
+                "properties": {
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "mongo.UpdateUserRequest": {
                 "properties": {
                     "password": {
@@ -2163,6 +2171,14 @@
                 "properties": {
                     "version": {
                         "description": "Version is the server's own version string, e.g. \"18.1\".",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "postgres.SetPasswordRequest": {
+                "properties": {
+                    "password": {
                         "type": "string"
                     }
                 },
@@ -8371,6 +8387,112 @@
                 ]
             }
         },
+        "/api/mongo/databases/{database}/users/{user}/password": {
+            "put": {
+                "description": "Only the password: the user's roles are neither needed nor changed.",
+                "parameters": [
+                    {
+                        "description": "Database the user belongs to",
+                        "in": "path",
+                        "name": "database",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "User name",
+                        "in": "path",
+                        "name": "user",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/mongo.SetPasswordRequest",
+                                        "summary": "request",
+                                        "description": "The new password"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "The new password",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/mongo.User"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Set a user's password",
+                "tags": [
+                    "mongo"
+                ]
+            }
+        },
         "/api/mongo/server": {
             "get": {
                 "description": "The server's own version, read from the server itself rather than taken from\na deployment pin, so the overview shows what is actually running.",
@@ -9663,6 +9785,103 @@
                     }
                 ],
                 "summary": "Update a role",
+                "tags": [
+                    "postgres"
+                ]
+            }
+        },
+        "/api/postgres/roles/{role}/password": {
+            "put": {
+                "description": "Only the password: the role's other settings are neither needed nor changed.\nIt is converted to a SCRAM verifier before it reaches the server.",
+                "parameters": [
+                    {
+                        "description": "Role name",
+                        "in": "path",
+                        "name": "role",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/postgres.SetPasswordRequest",
+                                        "summary": "request",
+                                        "description": "The new password"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "The new password",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/postgres.Role"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/http.ErrorBody"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Set a role's password",
                 "tags": [
                     "postgres"
                 ]

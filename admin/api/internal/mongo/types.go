@@ -82,6 +82,11 @@ type UpdateUserRequest struct {
 	Password string `json:"password,omitempty"`
 }
 
+// SetPasswordRequest is a new password for a user, and nothing else about it.
+type SetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
 // FindRequest asks for documents from one collection.
 //
 // A find, not a command. Filter, projection and sort are the parts of a query an

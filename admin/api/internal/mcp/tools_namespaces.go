@@ -19,6 +19,7 @@ type namespaceStatus struct {
 
 func registerNamespaceTools(t *toolset) {
 	registerNamespaceReads(t)
+	registerNamespaceChanges(t)
 }
 
 func registerNamespaceReads(t *toolset) {

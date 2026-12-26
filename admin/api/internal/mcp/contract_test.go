@@ -16,25 +16,51 @@ import (
 // examples has a call for every tool, with every argument set. A tool without one
 // fails the test below, so adding a tool means saying how it is called.
 var examples = map[string]map[string]any{
-	"whoami":                   {},
-	"postgres_list_databases":  {},
-	"postgres_list_roles":      {},
-	"postgres_list_extensions": {"database": "app"},
-	"postgres_list_tables":     {"database": "app"},
-	"postgres_get_privileges":  {"database": "app", "role": "app_user"},
-	"postgres_query":           {"database": "app", "sql": "SELECT 1"},
-	"mongo_list_databases":     {},
-	"mongo_list_collections":   {"database": "app"},
-	"mongo_list_users":         {"database": "app"},
-	"mongo_find":               {"database": "app", "collection": "c", "filter": map[string]any{"a": 1}, "projection": map[string]any{"a": 1}, "sort": []any{map[string]any{"field": "a", "direction": 1}}, "limit": 5},
-	"secrets_list":             {"namespace": "app"},
-	"namespaces_list":          {},
-	"namespaces_get_status":    {"namespace": "app"},
-	"helm_list_deployments":    {"namespace": "app"},
-	"helm_get_deployment":      {"deployment": "id-1"},
-	"helm_get_job":             {"job": "job-1", "logLines": 5},
-	"helm_list_releases":       {},
-	"helm_get_release_history": {"namespace": "app", "release": "web"},
+	"whoami":                      {},
+	"postgres_list_databases":     {},
+	"postgres_list_roles":         {},
+	"postgres_list_extensions":    {"database": "app"},
+	"postgres_list_tables":        {"database": "app"},
+	"postgres_get_privileges":     {"database": "app", "role": "app_user"},
+	"postgres_query":              {"database": "app", "sql": "SELECT 1"},
+	"mongo_list_databases":        {},
+	"mongo_list_collections":      {"database": "app"},
+	"mongo_list_users":            {"database": "app"},
+	"mongo_find":                  {"database": "app", "collection": "c", "filter": map[string]any{"a": 1}, "projection": map[string]any{"a": 1}, "sort": []any{map[string]any{"field": "a", "direction": 1}}, "limit": 5},
+	"secrets_list":                {"namespace": "app"},
+	"namespaces_list":             {},
+	"namespaces_get_status":       {"namespace": "app"},
+	"helm_list_deployments":       {"namespace": "app"},
+	"helm_get_deployment":         {"deployment": "id-1"},
+	"helm_get_job":                {"job": "job-1", "logLines": 5},
+	"helm_list_releases":          {},
+	"helm_get_release_history":    {"namespace": "app", "release": "web"},
+	"postgres_create_database":    {"name": "app", "owner": "app_user"},
+	"postgres_set_database_owner": {"database": "app", "owner": "app_user"},
+	"postgres_add_extension":      {"database": "app", "extension": "vector"},
+	"postgres_create_role": {"name": "app_user", "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}, "database": "app",
+		"canCreateDatabase": true, "canCreateRole": true},
+	"postgres_rotate_password": {"role": "app_user", "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}, "database": "app"},
+	"postgres_change_privileges": {"database": "app", "role": "app_user", "changes": []any{map[string]any{
+		"action": "grant", "target": "table", "schema": "public", "objects": []any{"t"},
+		"privileges": []any{"SELECT"}, "owner": "app_user"}}},
+	"postgres_drop_database":   {"database": "app", "confirm": "app"},
+	"postgres_drop_role":       {"role": "app_user", "confirm": "app_user"},
+	"mongo_create_database":    {"name": "app", "collection": "c"},
+	"mongo_create_collection":  {"database": "app", "collection": "c"},
+	"mongo_create_user":        {"database": "app", "user": "app_user", "roles": []any{map[string]any{"name": "readWrite", "database": "app"}}, "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}},
+	"mongo_set_roles":          {"database": "app", "user": "app_user", "roles": []any{map[string]any{"name": "readWrite", "database": "app"}}},
+	"mongo_rotate_password":    {"database": "app", "user": "app_user", "credential": map[string]any{"namespace": "app", "name": "s", "usernameKey": "u", "passwordKey": "p", "databaseKey": "d"}},
+	"mongo_drop_database":      {"database": "app", "confirm": "app"},
+	"mongo_drop_collection":    {"database": "app", "collection": "c", "confirm": "c"},
+	"mongo_drop_user":          {"database": "app", "user": "app_user", "confirm": "app_user"},
+	"secrets_create":           {"namespace": "app", "name": "s", "data": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}},
+	"secrets_edit":             {"namespace": "app", "name": "s", "replace": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}, "add": map[string]any{"a": map[string]any{"generate": "password", "length": 20}, "b": map[string]any{"value": "x"}}, "remove": []any{"k"}},
+	"secrets_delete":           {"namespace": "app", "name": "s", "confirm": "s"},
+	"namespaces_create":        {"namespace": "app"},
+	"namespaces_enrol_helm":    {"namespace": "app"},
+	"namespaces_revoke_helm":   {"namespace": "app", "confirm": "app"},
+	"namespaces_delete":        {"namespace": "app", "confirm": "app", "force": true},
 	"helm_list_chart_versions": {"chartRef": "oci://registry.example.invalid/charts/app"},
 }
 
@@ -81,6 +107,9 @@ func TestEveryToolMatchesTheDescribedAPI(t *testing.T) {
 			onlyGets := !slices.ContainsFunc(api.methods, func(m string) bool { return m != http.MethodGet })
 			if tool.Annotations.ReadOnlyHint && !onlyGets && !slices.Contains(readsWithPOST, tool.Name) {
 				t.Errorf("marked as reading, and it sends %v", api.methods)
+			}
+			if slices.Contains(api.methods, http.MethodDelete) && arguments["confirm"] == nil {
+				t.Error("it deletes something without asking for the name twice")
 			}
 			if tool.Description == "" || tool.Annotations.DestructiveHint == nil {
 				t.Error("no description, or no word on whether it destroys anything")
@@ -250,6 +279,21 @@ func (c *contract) resolve(s schema) schema {
 }
 
 // answer is enough of a reply for the tools that read one before going on.
-func (c *contract) answer(w http.ResponseWriter, _ *http.Request) {
-	_, _ = w.Write([]byte(`{}`))
+func (c *contract) answer(w http.ResponseWriter, r *http.Request) {
+	body := `{}`
+	if r.Method == http.MethodGet {
+		switch r.URL.Path {
+		case "/api/secret-values":
+			body = `{"value":"generated"}`
+		case "/api/kubernetes/namespaces/app":
+			body = `{"helmManaged":true}`
+		case "/api/kubernetes/namespaces/app/secrets":
+			body = `[]`
+		case "/api/postgres/roles":
+			body = `[{"name":"app_user","canLogin":true,"connectionLimit":-1}]`
+		case "/api/mongo/databases/app/users":
+			body = `[{"name":"app_user","roles":[{"name":"readWrite","database":"app"}]}]`
+		}
+	}
+	_, _ = w.Write([]byte(body))
 }

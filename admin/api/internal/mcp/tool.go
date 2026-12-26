@@ -28,6 +28,8 @@ type effect int
 const (
 	// reads changes nothing.
 	reads effect = iota
+	// adds brings something into existence, and replaces nothing that was there.
+	adds
 	// destroys removes or replaces something, or could.
 	destroys
 )
@@ -48,7 +50,11 @@ type tool[In any] struct {
 	// target names what a call is about, for the audit line. Names only: a tool's
 	// arguments can hold credentials, so they are never logged as they came.
 	target func(In) string
-	run    func(ctx context.Context, in In) (any, error)
+	// confirm returns what the caller typed and what it has to match, for a tool
+	// that removes something. It is checked before anything is sent. This stops a
+	// slip and not an intent: the model fills in both.
+	confirm func(In) (typed, name string)
+	run     func(ctx context.Context, in In) (any, error)
 }
 
 // registerTools adds every tool to the server.
@@ -93,7 +99,7 @@ func add[In any](t *toolset, definition tool[In]) {
 			target = definition.target(in)
 		}
 		started := time.Now()
-		result, err := definition.run(ctx, in)
+		result, err := definition.confirmed(ctx, in)
 		t.audit(definition.name, target, subject, time.Since(started), err)
 		if err != nil {
 			return nil, nil, err
@@ -105,6 +111,25 @@ func add[In any](t *toolset, definition tool[In]) {
 		}
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}}, nil, nil
 	})
+}
+
+// confirmed runs the tool once the name it was given twice matches itself.
+func (d tool[In]) confirmed(ctx context.Context, in In) (any, error) {
+	if d.confirm != nil {
+		if err := checkConfirmation(d.confirm(in)); err != nil {
+			return nil, err
+		}
+	}
+	return d.run(ctx, in)
+}
+
+// checkConfirmation compares exactly: a database called App and one called app are
+// two databases.
+func checkConfirmation(typed, name string) error {
+	if typed != name || name == "" {
+		return fmt.Errorf("nothing was removed: confirm must repeat the name exactly, and %q is not %q", typed, name)
+	}
+	return nil
 }
 
 var errNoCaller = errors.New("the call carries no verified caller")

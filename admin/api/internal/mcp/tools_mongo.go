@@ -54,6 +54,9 @@ func (s mongoSort) MarshalJSON() ([]byte, error) {
 
 func registerMongoTools(t *toolset) {
 	registerMongoReads(t)
+	registerMongoDatabaseChanges(t)
+	registerMongoUserChanges(t)
+	registerMongoRemovals(t)
 }
 
 func registerMongoReads(t *toolset) {
