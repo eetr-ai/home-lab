@@ -405,3 +405,31 @@ func TestADeploymentWithoutANamespaceIsNotChanged(t *testing.T) {
 		t.Errorf("got %q and sent %v", text, api.calls)
 	}
 }
+
+// Every tool that takes a deployment reads it first, and an answer with the whole
+// history in it can be too large to accept.
+func TestADeploymentIsReadWithoutItsHistory(t *testing.T) {
+	api, read := newLab(), ""
+	session := newHarness(t, newProvider(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			read = r.URL.RawQuery
+		}
+		api.ServeHTTP(w, r)
+	}), operator).connect(t)
+
+	checked := 0
+	for name, arguments := range examples {
+		if _, ok := arguments["deployment"]; !ok {
+			continue
+		}
+		checked++
+		read = ""
+		_, _ = callTool(t, session, name, arguments)
+		if read != "currentValuesOnly=true" {
+			t.Errorf("%s asked for %q", name, read)
+		}
+	}
+	if checked != 5 {
+		t.Errorf("checked %d tools, want the 5 that take a deployment", checked)
+	}
+}

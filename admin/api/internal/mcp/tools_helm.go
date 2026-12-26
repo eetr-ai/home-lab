@@ -132,18 +132,24 @@ func registerHelmReleaseReads(t *toolset) {
 	})
 }
 
+// fetchDeployment asks for a deployment without the values of its older versions.
+//
+// Left out by the API and not only afterwards, or a long enough history would be
+// refused for its size before there was anything to leave out.
+func fetchDeployment(ctx context.Context, api *backend, id string) (json.RawMessage, error) {
+	return api.send(ctx, request{
+		method: http.MethodGet, route: helmDeploymentRoute, args: []string{id},
+		query: url.Values{"currentValuesOnly": {"true"}},
+	})
+}
+
 // readDeployment reads a deployment without the values of its older versions.
 //
 // Each version carries a whole document, so a deployment that has been edited for
 // a year would answer with a year of them. The current one is kept: it is what an
 // edit starts from.
 func readDeployment(ctx context.Context, api *backend, id string) (any, error) {
-	raw, err := api.send(ctx, request{
-		method: http.MethodGet, route: helmDeploymentRoute, args: []string{id},
-		// Left out by the API and not only here, or a long enough history would be
-		// refused for its size before there was anything to leave out.
-		query: url.Values{"currentValuesOnly": {"true"}},
-	})
+	raw, err := fetchDeployment(ctx, api, id)
 	if err != nil {
 		return nil, err
 	}

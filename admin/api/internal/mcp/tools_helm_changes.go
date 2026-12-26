@@ -209,7 +209,7 @@ func registerHelmRemovals(t *toolset) {
 // A deployment is named by an id that says nothing about where it goes, so this
 // has to ask. A deployment never moves, so the answer holds until it is used.
 func (t *toolset) changeable(ctx context.Context, id string) (string, error) {
-	raw, err := t.api.get(ctx, helmDeploymentRoute, id)
+	raw, err := fetchDeployment(ctx, t.api, id)
 	if err != nil {
 		return "", err
 	}
