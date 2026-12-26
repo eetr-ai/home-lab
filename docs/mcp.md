@@ -11,7 +11,10 @@ deployments as the person who signed it in.
 2. Your address has to be marked as verified in eetr-auth.
 3. eetr-auth has to allow dynamic client registration, and your user needs the
    environment those clients are registered in.
-4. If Cloudflare Access is in front of the panel's hostname, it needs a bypass for
+4. `admin.api.oidc.audience` has to be set, normally to the panel's client id.
+   Without it the rest of the API takes any token eetr-auth signs, including one
+   issued for this endpoint to somebody who is not on the list.
+5. If Cloudflare Access is in front of the panel's hostname, it needs a bypass for
    the three paths in the [admin chart's README](../charts/admin/README.md#the-routes).
 
 ## Connecting
