@@ -3,7 +3,6 @@ package mongo
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -54,7 +53,7 @@ func (r *Repository) Find(ctx context.Context, database string, req FindRequest)
 		opts = opts.SetProjection(bson.M(req.Projection))
 	}
 	if len(req.Sort) > 0 {
-		opts = opts.SetSort(orderedFrom(req.Sort))
+		opts = opts.SetSort(sortDocument(req.Sort))
 	}
 
 	filter := bson.M{}
@@ -91,24 +90,11 @@ func (r *Repository) Find(ctx context.Context, database string, req FindRequest)
 	return result, nil
 }
 
-// orderedFrom turns a sort map into a document.
-//
-// JSON objects have no order and Go maps have none either, so a multi-key sort
-// arriving as a map cannot preserve what the caller wrote. Rather than pretend
-// otherwise, the keys are sorted by name — deterministic, and the single-key case
-// that is almost every sort is unaffected. A caller needing a specific compound
-// order will need an ordered representation, which is a change to the request
-// type rather than something to fake here.
-func orderedFrom(sort map[string]any) bson.D {
-	keys := make([]string, 0, len(sort))
-	for key := range sort {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-
+// sortDocument is the sort as the driver takes it, in the order it was asked for.
+func sortDocument(keys SortKeys) bson.D {
 	document := make(bson.D, 0, len(keys))
 	for _, key := range keys {
-		document = append(document, bson.E{Key: key, Value: sort[key]})
+		document = append(document, bson.E{Key: key.Field, Value: key.Direction})
 	}
 	return document
 }
